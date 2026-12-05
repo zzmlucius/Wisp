@@ -28,3 +28,41 @@ python3 -m venv /tmp/wisp-model-venv
 `PolicyPredictor.load(Path(...)).predict_policy(current_policy, samples)` 从可信本地训练目录加载模型，接受同一调度器期间按时间排序的 `Agent.Model.features.Sample` 序列。每条样本包含单调时钟时间戳、`dt_s`、指标值和每项的状态与读数边界。调用方可用 `bounds=(start_ns, decision_ns)` 限制历史范围。模型用最近的同规格窗口预测，返回 `predicted_policy`；窗口不可用时返回空推荐及原因。
 
 切换层的接口签名、返回值及接入流程见 [模型与调度器切换接口 v1](SWITCHING_INTERFACE.md)。
+
+
+## 随机森林与决策树对照
+
+从 Wisp 根目录运行。以下两次训练读取同一份现有训练表和实测对照，按同一套五折配置分组。树的对照产物独立保存，默认决策树仍由 `results/tree/` 读取。
+
+```sh
+python3 -m Agent.Model.train_tree --dataset-dir Agent/Model/results/dataset \
+  --model decision-tree --max-depth 3 --output-dir Agent/Model/results/tree-depth-3
+python3 -m Agent.Model.train_tree --dataset-dir Agent/Model/results/dataset \
+  --model random-forest --output-dir Agent/Model/results/random-forest
+python3 -m Agent.Model.compare_models --tree-dir Agent/Model/results/tree-depth-3 \
+  --forest-dir Agent/Model/results/random-forest \
+  --output Agent/Model/results/random-forest/comparison.json
+```
+
+随机森林使用 100 棵树，最大深度 5，叶节点最少 10 个样本，`max_features="sqrt"`，随机种子 42，类别权重使用默认值。模型目录内保存模型、特征 schema、实际参数、scikit-learn 版本和逐条验证预测。对照程序校验输入文件哈希及逐条折号；预测使用对应训练折的模型。
+
+| 指标 | 保持当前策略 | 3 层决策树 | 随机森林 |
+| --- | ---: | ---: | ---: |
+| 赢家命中（852 条） | 214（25.12%） | 351（41.20%） | 413（48.47%） |
+| 多数胜标签命中（53 组、631 条） | 158（25.04%） | 258（40.89%） | 300（47.54%） |
+| 最低实测 RPS 兜底标签命中（19 组、221 条） | 56（25.34%） | 93（42.08%） | 113（51.13%） |
+| 前台按原始 RPS 和 p99 门槛达标率（三方都有实测对照的 830 条） | 42.05% | 47.11% | 50.72% |
+| 后台平均 events/s（三方都达标的 257 条） | 11,377.30 | 11,873.72 | 12,079.93 |
+
+仅比较树和森林时，两者共同达标的 371 条记录中，后台平均吞吐分别为 **12,915.75** 和 **13,064.65 events/s**。这些数字来自同批同轮的离线实测对照。原始归档有 72 组、864 条尝试，训练排除了 12 条技术无效记录。兜底标签来自最低实测 RPS 的规则，需结合原始前台达标率解释。
+
+切换模型时，只改加载参数。两个产物共用 `predict_policy(current_policy, samples, bounds=...)` 和既有返回格式。
+
+```python
+from Agent.Model.predictor import PolicyPredictor
+
+predictor = PolicyPredictor.load_selected("random-forest")
+# predictor = PolicyPredictor.load_selected("decision-tree")
+```
+
+指定独立的 3 层树或其他路径时，使用 `PolicyPredictor.load(Path(...))`。加载后，缺少可用观测窗口时，两种模型都返回空推荐。

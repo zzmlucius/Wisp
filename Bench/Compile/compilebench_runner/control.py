@@ -48,7 +48,10 @@ class BatchScheduler(Scheduler):
             executable = shutil.which("systemd-inhibit")
             if not executable:
                 raise ControlError("多轮测试需要 systemd-inhibit 防止自动挂起；Fedora 请安装 systemd")
-            guard = [executable, "--no-ask-password", "--what=idle:sleep", "--mode=block",
+            help_text = subprocess.run([executable, "--help"], capture_output=True,
+                                       text=True, timeout=5).stdout
+            noninteractive = ["--no-ask-password"] if "--no-ask-password" in help_text else []
+            guard = [executable, *noninteractive, "--what=idle:sleep", "--mode=block",
                      f"--who={self.workload_name}",
                      "--why=" + {"compiletest": "kernel compilation benchmark in progress",
                                   "schtest": "schbench benchmark in progress",

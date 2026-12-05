@@ -123,6 +123,18 @@ class FinegrainQueueTests(unittest.TestCase):
         self.assertEqual(calls[0], 'Inhibit')
         self.assertEqual(calls[-1], 'Uninhibit')
 
+    def test_headless_guard_keeps_logind_without_gnome_session(self):
+        modules, calls = self.fake_gi()
+        with patch.dict(sys.modules, modules):
+            with queue.DesktopGuard(headless=True) as guard:
+                descriptor = guard.fd
+                self.assertIsNone(guard.cookie)
+                self.assertTrue(guard.info['headless'])
+                guard.check()
+            with self.assertRaises(OSError):
+                os.fstat(descriptor)
+        self.assertEqual(calls, [])
+
     def test_partial_guard_failure_releases_gnome_cookie(self):
         modules, calls = self.fake_gi(fail_system=True)
         with patch.dict(sys.modules, modules):

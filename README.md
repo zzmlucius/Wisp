@@ -22,6 +22,8 @@ Mixbench 同时运行前台 schbench 和后台 sysbench CPU。前台按固定 RP
 
 ## Finegraintest
 
+比赛用虚拟机的完整配置、启动参数和已核验的复现步骤见 [openEuler SP3 + Linux 6.18.66 复现手册](docs/openeuler-sp3-wisp618/README.md)。
+
 [Finegraintest.py](Tests/Finegraintest.py) 复用本机 Mixbench 配置，对前台线程、后台线程和目标 RPS 做全组合测试。除表中覆盖项外，其余负载参数与判定规则继承 Mixbench。入口和队列模块的分工见 [Tests 目录说明](Tests/README.md)。
 
 | 配置 | 值 |

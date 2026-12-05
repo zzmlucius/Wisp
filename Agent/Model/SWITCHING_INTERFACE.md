@@ -1,15 +1,14 @@
 # 模型与调度器切换接口 v1
 
-接口版本为 `Agent.Model.train_tree.PREDICTION_API_VERSION == 1`。这是同进程的 Python 接口。切换层接收模型推荐，负责将逻辑策略名映射到本机执行方式并核验内核状态。
+接口版本为 `Agent.Model.predictor.PREDICTION_API_VERSION == 1`。这是同进程的 Python 接口。切换层接收模型推荐，负责将逻辑策略名映射到本机执行方式并核验内核状态。
 
 ## 调用方式
 
 ```python
-from pathlib import Path
+from Agent.Model.predictor import PolicyPredictor
 
-from Agent.Model.train_tree import PolicyPredictor
-
-predictor = PolicyPredictor.load(Path("Agent/Model/results/tree"))
+# 改为 "decision-tree" 可加载默认决策树
+predictor = PolicyPredictor.load_selected("random-forest")
 
 result = predictor.predict_policy(
     current_policy,
@@ -18,7 +17,7 @@ result = predictor.predict_policy(
 )
 ```
 
-应用启动时加载一次。加载目录需同时包含 `model.joblib`、`feature_schema.json` 和 `model_metadata.json`，并安装 [requirements.txt](requirements.txt) 指定的版本。模型目录来自本地可信训练产物。克隆仓库后，可按 [训练说明](README.md) 重建产物。
+应用启动时加载一次。 `load_selected("decision-tree")` 读取 `results/tree/`，`load_selected("random-forest")` 读取 `results/random-forest/`。需要指定其他产物时可直接调用 `PolicyPredictor.load(Path(...))`。旧的 `Agent.Model.train_tree.PolicyPredictor` 导入路径继续可用。加载目录需同时包含 `model.joblib`、`feature_schema.json` 和 `model_metadata.json`，并安装 [requirements.txt](requirements.txt) 指定的版本。模型目录来自本地可信训练产物。克隆仓库后，可按 [训练说明](README.md) 重建产物。
 
 ### 输入
 

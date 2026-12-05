@@ -106,12 +106,14 @@ def can_continue(code, metadata):
 
 class DesktopGuard:
     """Own GNOME idle/suspend cookie and logind inhibitor FD in this process."""
-    def __init__(self, label='Finegraintest.py'):
+    def __init__(self, label='Finegraintest.py', *, headless=False):
         self.label = label
+        self.headless = headless
         self.session = None
         self.cookie = None
         self.fd = None
-        self.info = {'status': 'not_acquired', 'gnome_flags': 12, 'logind_what': 'sleep:idle',
+        self.info = {'status': 'not_acquired', 'gnome_flags': 0 if headless else 12, 'logind_what': 'sleep:idle',
+                     'headless': headless,
                      'scope': 'entire queue, including cooldown and authentication'}
 
     def call(self, method, parameters, reply):
@@ -125,9 +127,10 @@ class DesktopGuard:
             gi.require_version('Gio', '2.0')
             from gi.repository import Gio, GLib
             self.Gio, self.GLib = Gio, GLib
-            self.session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-            self.cookie, = self.call('Inhibit', GLib.Variant('(susu)',
-                (self.label, 0, 'Wisp mixed benchmark queue', 12)), '(u)').unpack()
+            if not self.headless:
+                self.session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+                self.cookie, = self.call('Inhibit', GLib.Variant('(susu)',
+                    (self.label, 0, 'Wisp mixed benchmark queue', 12)), '(u)').unpack()
             system = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
             reply, descriptors = system.call_with_unix_fd_list_sync('org.freedesktop.login1',
                 '/org/freedesktop/login1', 'org.freedesktop.login1.Manager', 'Inhibit',
@@ -143,9 +146,11 @@ class DesktopGuard:
             raise
 
     def check(self):
-        if self.fd is None or self.cookie is None:
+        if self.fd is None or (not self.headless and self.cookie is None):
             raise RuntimeError('整批防熄屏/休眠锁未持有')
         os.fstat(self.fd)
+        if self.headless:
+            return
         for flag in (4, 8):
             active, = self.call('IsInhibited', self.GLib.Variant('(u)', (flag,)), '(b)').unpack()
             if not active:
@@ -166,7 +171,7 @@ class DesktopGuard:
         self.close()
 
 
-def preflight(jobs, directory, *, label='Finegraintest.py', batch_rest_s, extra_files=()):
+def preflight(jobs, directory, *, label='Finegraintest.py', batch_rest_s, extra_files=(), headless=False):
     if not shutil.which('sudo') or not shutil.which('systemd-inhibit'):
         raise RuntimeError('需要 sudo 和 systemd-inhibit')
     initial = Scheduler().initial()
@@ -200,10 +205,14 @@ def preflight(jobs, directory, *, label='Finegraintest.py', batch_rest_s, extra_
         raise RuntimeError('结果盘可用空间不足 1 GiB')
     sensor = sensor_path(jobs[0]['config']['temperature_sensor'])
     value = temperature(sensor)
-    if sensor is None or value is None:
+    if value is None and (not headless or jobs[0]['config']['temperature_sensor'] is not None):
         raise RuntimeError('无法读取 CPU 温度传感器，不能核验本批冷却条件')
-    report['sensor'] = str(sensor)
+    report['sensor'] = str(sensor) if sensor is not None else None
     report['temperature_c'] = value
+    if headless:
+        for resource in ('cpu', 'io'):
+            if not os.access(f'/proc/pressure/{resource}', os.R_OK):
+                raise RuntimeError(f'无桌面模式需要可读的 /proc/pressure/{resource}，请检查 PSI')
     group = BuildCgroup(jobs[0]['config']['cgroup_parent'])
     try:
         if group.path is None:
@@ -213,6 +222,9 @@ def preflight(jobs, directory, *, label='Finegraintest.py', batch_rest_s, extra_
         try:
             if not os.access(child / 'cgroup.procs', os.W_OK):
                 raise RuntimeError('子 cgroup 不可写')
+            if headless and not all(os.access(child / file, os.R_OK)
+                                    for file in ('cpu.stat', 'cpu.pressure')):
+                raise RuntimeError('已委派子 cgroup 缺少 CPU 用量或 PSI 数据')
         finally:
             child.rmdir()
         report['cgroup'] = {'status': 'available', 'notes': group.notes}

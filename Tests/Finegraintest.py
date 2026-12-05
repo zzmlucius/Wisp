@@ -165,12 +165,17 @@ def main(argv=None):
                         help='生成矩阵并预检采集器、防熄屏及系统资源')
     mode.add_argument('--check-ebpf', action='store_true',
                       help='授权后用默认调度器实跑一次，验证 CSV 调度事件与探针收尾')
+    mode.add_argument('--check-ready', action='store_true',
+                      help='验证短测和四种调度器的加载与卸载，完成后退出')
+    parser.add_argument('--headless', action='store_true',
+                        help='无 GNOME 会话时使用 logind；无温度传感器时保留定时冷却')
     args = parser.parse_args(argv)
     if os.getuid() == 0:
         print(f'请以普通用户运行 {label}', file=sys.stderr)
         return 2
-    if args.check_ebpf and not shutil.which('bpftool'):
-        print('--check-ebpf 需要 bpftool 来核对探针是否卸载', file=sys.stderr)
+    short_check = args.check_ebpf or args.check_ready
+    if short_check and not shutil.which('bpftool'):
+        print('eBPF 短测需要 bpftool 来核对探针是否卸载', file=sys.stderr)
         return 2
     directory, guard = None, None
     interrupts = Interrupts()
@@ -189,11 +194,11 @@ def main(argv=None):
             directory.mkdir(parents=True)
             print(f'队列与结果目录 {directory}', flush=True)
 
-            guard = stack.enter_context(queue.DesktopGuard(label))
+            guard = stack.enter_context(queue.DesktopGuard(label, headless=args.headless))
             jobs = prepare_jobs(directory, power_state())
             cfg = jobs[0]['config']
             report = queue.preflight(jobs, directory, label=label, batch_rest_s=BATCH_REST_S, extra_files=(
-                ENTRYPOINT, SETTINGS, *cfg['_collector']['files']))
+                ENTRYPOINT, SETTINGS, *cfg['_collector']['files']), headless=args.headless)
             report.update(inhibition=dict(guard.info), collector=check_collector(cfg, directory),
                           matrix={'front_workers': THREADS, 'back_threads': THREADS, 'rps': RPS_VALUES,
                                   'policies': list(POLICIES), 'front_runtime_s': RUNTIME_S,
@@ -208,7 +213,7 @@ def main(argv=None):
 
             stack.callback(restore_noninteractive, os.environ.get('WISP_SUDO_NONINTERACTIVE'))
             os.environ['WISP_SUDO_NONINTERACTIVE'] = '1'
-            if args.check_ebpf:
+            if short_check:
                 print('将用默认调度器实跑一次。启动时可能要求一次 sudo 密码。', flush=True)
             else:
                 print(f"{report['batch_count']} 批、{report['attempt_count']} 次，预计至少 "
@@ -218,9 +223,13 @@ def main(argv=None):
             queue.verify_queue(report, directory, guard)
             report['collector']['authorized_probes'] = check_attachment(cfg, directory, interrupts)
             queue.write_status(directory / 'preflight.json', report)
-            if args.check_ebpf:
+            if short_check:
                 code = check_one_workload(cfg, directory, interrupts)
-                queue.write_status(directory / 'status.json', {'status': 'ebpf_verified'})
+                if args.check_ready:
+                    queue.scheduler_preflight(cfg, directory / 'scheduler-preflight', interrupts)
+                    queue.verify_queue(report, directory, guard)
+                queue.write_status(directory / 'status.json', {
+                    'status': 'ready' if args.check_ready else 'ebpf_verified'})
                 return code
             queue.scheduler_preflight(cfg, directory / 'scheduler-preflight', interrupts)
             authorization.check()

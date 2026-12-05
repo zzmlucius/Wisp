@@ -1,74 +1,27 @@
-"""Train and validate the Wisp scheduler decision tree."""
+"""Train and validate Wisp scheduler models on held-out workload configurations."""
 import argparse
 from collections import Counter
-from collections.abc import Sequence
+import hashlib
 import math
 from pathlib import Path
 from statistics import mean
-from typing import TypedDict, cast
 
 if __package__:
-    from .features import IDS, POLICIES, PolicyName, Sample, UnusableWindow, read_json, validate_schema, window_vector, write_json
+    from .features import IDS, POLICIES, read_json, validate_schema, write_json
+    from .predictor import (MODEL_DIRECTORIES, PREDICTION_API_VERSION, NoRecommendation,
+                            PolicyPredictor, PredictionResult, Recommendation)
     from .records import read_csv, write_csv
 else:
-    from features import IDS, POLICIES, PolicyName, Sample, UnusableWindow, read_json, validate_schema, window_vector, write_json
+    from features import IDS, POLICIES, read_json, validate_schema, write_json
+    from predictor import (MODEL_DIRECTORIES, PREDICTION_API_VERSION, NoRecommendation,
+                           PolicyPredictor, PredictionResult, Recommendation)
     from records import read_csv, write_csv
 
-PREDICTION_API_VERSION = 1
-MODEL_PARAMS = {"max_depth": 3, "min_samples_leaf": 15, "random_state": 42}
-
-
-class Recommendation(TypedDict):
-    predicted_policy: PolicyName
-    window_start_ns: int
-    window_end_ns: int
-
-
-class NoRecommendation(TypedDict):
-    predicted_policy: None
-    reason: str
-
-
-PredictionResult = Recommendation | NoRecommendation
-
-
-class PolicyPredictor:
-    def __init__(self, model, schema):
-        validate_schema(schema)
-        if model.n_features_in_ != len(schema["feature_names"]):
-            raise ValueError("Model and feature schema have different dimensions")
-        self.model, self.schema = model, schema
-
-    @classmethod
-    def load(cls, directory: Path) -> "PolicyPredictor":
-        """Load a trusted local model directory created by this training script."""
-        import joblib
-        import sklearn
-
-        metadata = read_json(directory / "model_metadata.json")
-        if metadata["scikit_learn_version"] != sklearn.__version__:
-            raise ValueError(f"Model requires scikit-learn {metadata['scikit_learn_version']}")
-        return cls(joblib.load(directory / "model.joblib"), read_json(directory / "feature_schema.json"))
-
-    def predict_policy(
-        self,
-        current_policy: PolicyName,
-        samples: Sequence[Sample],
-        *,
-        bounds: tuple[int, int] | None = None,
-    ) -> PredictionResult:
-        """Predict from time-ordered Sample objects from the current policy period."""
-        if bounds is not None and not 0 <= bounds[0] < bounds[1]:
-            raise ValueError("Prediction bounds must satisfy 0 <= start_ns < decision_ns")
-        try:
-            vector, (start, end) = window_vector(current_policy, samples, self.schema, bounds=bounds)
-        except UnusableWindow as exc:
-            return {"predicted_policy": None, "reason": str(exc)}
-        prediction = str(self.model.predict([vector])[0])
-        if prediction not in POLICIES:
-            raise ValueError(f"Model returned an unknown policy: {prediction}")
-        return {"predicted_policy": cast(PolicyName, prediction),
-                "window_start_ns": start, "window_end_ns": end}
+MODEL_PARAMS = {"max_depth": 7, "min_samples_leaf": 15, "random_state": 42}
+FOREST_PARAMS = {
+    "n_estimators": 100, "max_depth": 5, "min_samples_leaf": 10,
+    "max_features": "sqrt", "random_state": 42, "n_jobs": -1,
+}
 
 
 def training_rows(dataset, schema):
@@ -117,11 +70,39 @@ def paired_performance(predictions):
     return metrics
 
 
-def train(dataset, output, folds):
+def label_method_breakdown(predictions):
+    methods = {}
+    for prediction in predictions:
+        methods.setdefault(prediction["label_method"], []).append(prediction)
+    return {
+        method: {
+            "configs": len({row["config_id"] for row in rows}),
+            "records": len(rows),
+            "correct": sum(row["target_policy"] == row["predicted_policy"] for row in rows),
+            "accuracy": mean(row["target_policy"] == row["predicted_policy"] for row in rows),
+            "performance": paired_performance(rows),
+        }
+        for method, rows in methods.items()
+    }
+
+
+def train(dataset, output, folds, *, model_name="decision-tree", max_depth=None):
     import joblib
     import sklearn
+    from sklearn.ensemble import RandomForestClassifier
     from sklearn.model_selection import GroupKFold
     from sklearn.tree import DecisionTreeClassifier, export_text
+
+    if model_name == "decision-tree":
+        classifier, parameters = DecisionTreeClassifier, dict(MODEL_PARAMS)
+    elif model_name == "random-forest":
+        classifier, parameters = RandomForestClassifier, dict(FOREST_PARAMS)
+    else:
+        raise ValueError(f"Unknown model: {model_name}")
+    if max_depth is not None:
+        if max_depth < 1:
+            raise ValueError("max_depth must be positive")
+        parameters["max_depth"] = max_depth
 
     dataset, output = dataset.resolve(), output.resolve()
     if output.is_relative_to(dataset) or dataset.is_relative_to(output):
@@ -148,7 +129,7 @@ def train(dataset, output, folds):
         if train_groups & test_groups or validation_groups & test_groups:
             raise ValueError(f"Configuration appears in multiple validation folds: fold {fold}")
         validation_groups |= test_groups
-        model = DecisionTreeClassifier(**MODEL_PARAMS).fit(
+        model = classifier(**parameters).fit(
             [samples[i] for i in train_rows], [target[i] for i in train_rows])
         predicted = model.predict([samples[i] for i in test_rows])
         fold_predictions = []
@@ -163,6 +144,7 @@ def train(dataset, output, folds):
             if counterfactual and counterfactual["config_id"] != ids["config_id"]:
                 raise ValueError(f"Compared configuration differs: {run_id}")
             row = {**ids, "predicted_policy": recommendation, "fold": fold,
+                   "label_method": current.get("label_method") or "unspecified",
                    "predicted_policy_evidence_run_id": counterfactual["run_id"] if counterfactual else ""}
             for side, evidence in (("current", current), ("predicted", counterfactual)):
                 if evidence and evidence["strict_front_met"] in {"True", "False"}:
@@ -186,13 +168,26 @@ def train(dataset, output, folds):
         })
 
     ordered = [predictions[row["run_id"]] for row in records]
-    final = DecisionTreeClassifier(**MODEL_PARAMS).fit(samples, target)
-    metadata = {"scikit_learn_version": sklearn.__version__, "parameters": MODEL_PARAMS,
-                "tree_depth": int(final.get_depth()), "leaf_count": int(final.get_n_leaves()),
-                "feature_count": len(schema["feature_names"]), "target_counts": policy_counts(target)}
+    final = classifier(**parameters).fit(samples, target)
+    metadata = {
+        "model_name": model_name, "scikit_learn_version": sklearn.__version__,
+        "parameters": parameters, "estimator_parameters": final.get_params(),
+        "feature_count": len(schema["feature_names"]), "target_counts": policy_counts(target),
+    }
+    if model_name == "decision-tree":
+        metadata.update(tree_depth=int(final.get_depth()), leaf_count=int(final.get_n_leaves()))
+    else:
+        metadata.update(fitted_trees=len(final.estimators_),
+                        deepest_tree=max(int(tree.get_depth()) for tree in final.estimators_))
+    fingerprints = {name: hashlib.sha256((dataset / name).read_bytes()).hexdigest()
+                    for name in ("dataset.csv", "feature_schema.json", "run_evidence.csv")}
     report = {
         "data_coverage": read_json(dataset / "coverage.json"), "model": metadata,
         "accuracy": mean(row["target_policy"] == row["predicted_policy"] for row in ordered),
+        "data_sha256": fingerprints,
+        "accuracy_correct": sum(row["target_policy"] == row["predicted_policy"] for row in ordered),
+        "validation_records": len(ordered),
+        "by_label_method": label_method_breakdown(ordered),
         "current_policy_accuracy": mean(row["target_policy"] == row["current_policy"] for row in ordered),
         "current_policy_counts": policy_counts(row["current_policy"] for row in ordered),
         "predicted_policy_counts": policy_counts(row["predicted_policy"] for row in ordered),
@@ -206,9 +201,15 @@ def train(dataset, output, folds):
     joblib.dump(final, output / "model.joblib")
     write_json(output / "feature_schema.json", schema)
     write_json(output / "model_metadata.json", metadata)
+    restored = PolicyPredictor.load(output)
+    if not (restored.model.predict(samples) == final.predict(samples)).all():
+        raise ValueError("Reloaded model predictions differ from the fitted model")
+    report["reload_verified_records"] = len(samples)
     write_json(output / "validation.json", report)
     write_csv(output / "predictions.csv", list(ordered[0]), ordered)
-    (output / "tree.txt").write_text(export_text(final, feature_names=schema["feature_names"]), encoding="utf-8")
+    if model_name == "decision-tree":
+        (output / "tree.txt").write_text(export_text(final, feature_names=schema["feature_names"]),
+                                         encoding="utf-8")
     return report
 
 
@@ -217,12 +218,15 @@ def main():
     parser.add_argument("--dataset-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--folds", type=int, default=5)
+    parser.add_argument("--model", choices=MODEL_DIRECTORIES, default="decision-tree")
+    parser.add_argument("--max-depth", type=int)
     args = parser.parse_args()
     try:
-        report = train(args.dataset_dir, args.output_dir, args.folds)
+        report = train(args.dataset_dir, args.output_dir, args.folds,
+                       model_name=args.model, max_depth=args.max_depth)
     except (OSError, ValueError, ImportError, KeyError) as exc:
         parser.exit(2, f"Training failed: {exc}\n")
-    print(f"Tree depth: {report['model']['tree_depth']}; "
+    print(f"{args.model}; "
           f"grouped accuracy: {report['accuracy']:.2%}")
 
 

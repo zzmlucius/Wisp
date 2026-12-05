@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from .compare_models import compare
 from .features import POLICIES, feature_schema, window_vector, write_json
 from .prepare_dataset import REGISTRY, prepare
 from .records import observation, read_csv, read_runs, write_csv
@@ -140,3 +141,34 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(set(unavailable), {"predicted_policy", "reason"})
         self.assertIsNone(unavailable["predicted_policy"])
         self.assertTrue(unavailable["reason"])
+
+    @unittest.skipUnless(importlib.util.find_spec("sklearn"), "scikit-learn not installed")
+    def test_select_model_and_compare_identical_folds(self):
+        prepare(self.results, self.dataset)
+        tree = self.root / "tree"
+        forest = self.root / "random-forest"
+        train(self.dataset, tree, folds=2, max_depth=3)
+        forest_report = train(self.dataset, forest, folds=2, model_name="random-forest")
+        self.assertEqual(forest_report["model"]["fitted_trees"], 100)
+        self.assertEqual(forest_report["reload_verified_records"], 35)
+        self.assertEqual(forest_report["by_label_method"]["min_median_actual_rps"]["records"], 12)
+        report = compare(tree, forest)
+        self.assertEqual(report["overall"]["records"], 35)
+        self.assertEqual(report["by_label_method"]["round_majority"]["configs"], 2)
+
+        row = read_csv(self.dataset / "dataset.csv")[0]
+        samples, bounds = observation(self.results / row["run_id"], self.schema)
+        for name in ("decision-tree", "random-forest"):
+            predictor = PolicyPredictor.load_selected(name, self.root)
+            prediction = predictor.predict_policy(row["current_policy"], samples, bounds=bounds)
+            self.assertIn(prediction["predicted_policy"], POLICIES)
+            self.assertIsNone(predictor.predict_policy(row["current_policy"], [])["predicted_policy"])
+        with self.assertRaisesRegex(ValueError, "Unknown model"):
+            PolicyPredictor.load_selected("unknown", self.root)
+
+        path = forest / "predictions.csv"
+        predictions = read_csv(path)
+        predictions[0]["fold"] = "9"
+        write_csv(path, list(predictions[0]), predictions)
+        with self.assertRaisesRegex(ValueError, "fold assignment"):
+            compare(tree, forest)
