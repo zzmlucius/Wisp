@@ -39,14 +39,28 @@ RPS_VALUES = tuple(range(250, 2001, 250))
 RUNTIME_S = 30
 COOLDOWN_S = 30
 BATCH_REST_S = 45
+BATCHES_PER_GROUP = 4
+CONFIGURATIONS = tuple(product(THREADS, THREADS, RPS_VALUES))
+GROUPS = tuple(CONFIGURATIONS[i:i + BATCHES_PER_GROUP]
+               for i in range(0, len(CONFIGURATIONS), BATCHES_PER_GROUP))
 PREFIX = 'finegrain-workload'
 ENTRYPOINT = Path(__file__).resolve()
 SETTINGS = BENCH / 'Mixbench/mixtest.json'
 BPF_OBJECT = collector.SOURCE / 'bench/build/scheduler.bpf.o'
 
 
-def prepare_jobs(directory, power):
-    base = load_config(SETTINGS)
+def print_groups():
+    attempts = BATCHES_PER_GROUP * queue.ROUNDS_PER_BATCH * len(POLICIES)
+    seconds = attempts * (RUNTIME_S + COOLDOWN_S) + (BATCHES_PER_GROUP - 1) * BATCH_REST_S
+    print(f'{len(GROUPS)} 组，每组 {attempts} 次；负载和冷却约 {seconds / 60:.2f} 分钟，另加预检和切换。')
+    for number, configurations in enumerate(GROUPS, 1):
+        front, back, _ = configurations[0]
+        rates = ','.join(str(rps) for _, _, rps in configurations)
+        print(f'{number:02d}  前台 {front} / 后台 {back} / RPS {rates}')
+
+
+def prepare_jobs(directory, power, *, configurations=CONFIGURATIONS, settings_path=SETTINGS):
+    base = load_config(settings_path)
     base['collector'] = {**base.get('collector', {}), 'bpf_object': str(BPF_OBJECT),
                          'runqueue_verified': False}
     native_collect = {**collector.prepare(base), 'prefix': PREFIX, 'authorized': True}
@@ -59,7 +73,7 @@ def prepare_jobs(directory, power):
     inputs.mkdir()
     (directory / 'logs').mkdir()
     jobs = []
-    for front, back, rps in product(THREADS, THREADS, RPS_VALUES):
+    for front, back, rps in configurations:
         settings['front']['worker_threads'] = front
         settings['back']['threads'] = back
         settings['rps'] = rps
@@ -160,6 +174,13 @@ def restore_noninteractive(previous):
 def main(argv=None):
     label = ENTRYPOINT.name
     parser = argparse.ArgumentParser(description='运行细粒度 Mixbench 参数矩阵')
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--group', type=int, choices=range(1, len(GROUPS) + 1),
+                           help='运行指定的一小时分组（1–18），每组 4 个配置、48 次尝试')
+    selection.add_argument('--all', action='store_true', help='连续运行完整 864 次矩阵')
+    selection.add_argument('--list-groups', action='store_true', help='显示分组后退出')
+    parser.add_argument('--config', type=Path, default=SETTINGS,
+                        help='Mixbench 配置文件，程序相对路径按该文件目录解析')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--check', action='store_true',
                         help='生成矩阵并预检采集器、防熄屏及系统资源')
@@ -170,6 +191,13 @@ def main(argv=None):
     parser.add_argument('--headless', action='store_true',
                         help='无 GNOME 会话时使用 logind；无温度传感器时保留定时冷却')
     args = parser.parse_args(argv)
+    if args.list_groups:
+        print_groups()
+        return 0
+    if args.group is None and not (args.all or args.check or args.check_ebpf or args.check_ready):
+        parser.error('请用 --group 1 到 --group 18 选择分组；完整矩阵使用 --all')
+    configurations = GROUPS[args.group - 1] if args.group is not None else CONFIGURATIONS
+    settings_path = args.config.expanduser().resolve()
     if os.getuid() == 0:
         print(f'请以普通用户运行 {label}', file=sys.stderr)
         return 2
@@ -190,19 +218,28 @@ def main(argv=None):
             interrupts.install()
             stack.callback(interrupts.restore)
             stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')
-            directory = BENCH / 'Mixbench/bench/results/finegraintest' / f'{stamp}-{os.getpid()}'
+            suffix = f'-group-{args.group:02d}' if args.group is not None else ''
+            directory = BENCH / 'Mixbench/bench/results/finegraintest' / f'{stamp}-{os.getpid()}{suffix}'
             directory.mkdir(parents=True)
             print(f'队列与结果目录 {directory}', flush=True)
 
             guard = stack.enter_context(queue.DesktopGuard(label, headless=args.headless))
-            jobs = prepare_jobs(directory, power_state())
+            jobs = prepare_jobs(directory, power_state(), configurations=configurations,
+                                settings_path=settings_path)
+            partition = {'version': 1, 'group': args.group, 'total_groups': len(GROUPS),
+                         'settings_path': str(settings_path),
+                         'rounds_per_batch': queue.ROUNDS_PER_BATCH,
+                         'configurations': [dict(front_workers=front, back_threads=back, rps=rps)
+                                            for front, back, rps in configurations],
+                         'attempt_count': len(jobs) * queue.ROUNDS_PER_BATCH * len(POLICIES)}
+            queue.write_status(directory / 'group.json', partition)
             cfg = jobs[0]['config']
             report = queue.preflight(jobs, directory, label=label, batch_rest_s=BATCH_REST_S, extra_files=(
-                ENTRYPOINT, SETTINGS, *cfg['_collector']['files']), headless=args.headless)
+                ENTRYPOINT, settings_path, *cfg['_collector']['files']), headless=args.headless)
             report.update(inhibition=dict(guard.info), collector=check_collector(cfg, directory),
                           matrix={'front_workers': THREADS, 'back_threads': THREADS, 'rps': RPS_VALUES,
                                   'policies': list(POLICIES), 'front_runtime_s': RUNTIME_S,
-                                  'back_runtime_s': RUNTIME_S})
+                                  'back_runtime_s': RUNTIME_S}, partition=partition)
             queue.verify_queue(report, directory, guard)
             queue.write_status(directory / 'preflight.json', report)
             if args.check:
@@ -216,7 +253,7 @@ def main(argv=None):
             if short_check:
                 print('将用默认调度器实跑一次。启动时可能要求一次 sudo 密码。', flush=True)
             else:
-                print(f"{report['batch_count']} 批、{report['attempt_count']} 次，预计至少 "
+                print(f"分组 {args.group or '全部'}/{len(GROUPS)}，{report['batch_count']} 批、{report['attempt_count']} 次，预计至少 "
                       f"{report['minimum_time_s'] / 3600:.1f} 小时。启动时可能要求一次 sudo 密码。", flush=True)
             log = stack.enter_context((directory / 'authorization.log').open('a', buffering=1))
             authorization = stack.enter_context(queue.Authorization(log))

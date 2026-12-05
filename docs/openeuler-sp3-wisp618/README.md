@@ -2,7 +2,7 @@
 
 环境核验日期为 2026-12-05（北京时间）。这套测试环境的负载进程运行在 **openEuler 24.03 LTS SP3 x86_64 来宾**，Linux 内核为在该来宾编译安装的 **上游 6.18.66 + `-wisp618` 本地版本名**。宿主 Fedora 仅负责虚拟化、SSH 和 SCX 编译。正式矩阵和训练结果应按来宾内核、CPU 范围和 SCX 版本标注来源。
 
-**当前复现边界。** 环境预检和默认策略短测可复现。Bpfland 曾在 6.18.66 上成功切换一次，但在开启 PSI 的当前来宾里，多次加载出现 BPF arena 访问错误。完整四策略矩阵仍需要 `--check-ready` 实际通过，见第 5 节。
+**当前启用版本。** 来宾默认路径 `/usr/local/bin/scx_bpfland` 已启用官方 v1.1.4 正式版，提交 `e7b3a219617472cf78880ac424714e52c932db61`。lavd 和 rusty 使用 `c8ab7bd73b98702e6c49264c774e1b8d48a75886`。已通过顺序切换、三组短负载和默认配置的控制器加载检查；完整性能矩阵仍待正式运行，见第 5 节。
 
 ## 1. 固定环境和附件
 
@@ -16,13 +16,15 @@
 | Collector 工具链 | 来宾 GCC 12.3.1、Clang 17.0.6、bpftool 7.2.0（`/usr/sbin/bpftool`）、libbpf `1.2.2-11.oe2403sp3` |
 | 负载程序 | schbench 固定提交 `24e32b8ef67cbafb0761aed68747d90a291767ae`，sysbench `1.0.20-4.oe2403sp3` |
 | Wisp 代码 | GitHub 仓库 `zzmlucius/Wisp`，基线 `6c84cbfbc06a89828f6004a979883d8630ffa2f8` 加本目录的来宾适配补丁 |
-| SCX | 三个二进制均为 1.1.4，构建固定提交 `c8ab7bd73b98702e6c49264c774e1b8d48a75886`。Rusty 含上游对失效任务记录的修复。[修复记录](https://github.com/sched-ext/scx/pull/3936) |
+| scx_bpfland | 官方 v1.1.4 正式版，提交 `e7b3a219617472cf78880ac424714e52c932db61`，重构前的 vruntime 实现，实际路径 `/usr/local/bin/scx_bpfland`。未修改上游源码。 |
+| scx_lavd、scx_rusty | 均为 1.1.4，固定提交 `c8ab7bd73b98702e6c49264c774e1b8d48a75886`。Rusty 含上游对失效任务记录的修复。[修复记录](https://github.com/sched-ext/scx/pull/3936) |
 
 - [kernel-6.18.66-wisp618.config](kernel-6.18.66-wisp618.config) 是正在使用的完整内核配置，从来宾 `/boot` 导出。
 - [mixtest.vm.json](mixtest.vm.json) 是来宾实际使用的 Mixbench 本地配置。
 - [wisp-vm.patch](wisp-vm.patch) 是从来宾工作树导出的精确差异，包含无桌面模式、就绪检查和 systemd 255 的兼容处理。
 - [49-wisp-benchmark-inhibit.rules](49-wisp-benchmark-inhibit.rules) 仅允许专用 `wisp` 用户持有 logind 的空闲和休眠抑制锁。
-- [scx-1.1.4-openEuler-x86_64.tar.zst](scx-1.1.4-openEuler-x86_64.tar.zst) 保存原来宾使用的三个原始可执行文件，供按哈希复现版本及诊断差异。
+- [scx-1.1.4-openEuler-x86_64-current.tar.zst](scx-1.1.4-openEuler-x86_64-current.tar.zst) 保存当前启用的三个可执行文件和 bpfland 的 `manifest.json`，正式复现使用这个归档。
+- [scx-1.1.4-openEuler-x86_64.tar.zst](scx-1.1.4-openEuler-x86_64.tar.zst) 保存故障诊断前的三个原始可执行文件，用于追溯版本差异。
 - [guest-rpm-versions.txt](guest-rpm-versions.txt) 是来宾实测的 466 个 RPM 版本清单，可用于核对依赖漂移。
 - [SHA256SUMS](SHA256SUMS) 可在本目录用 `sha256sum -c SHA256SUMS` 核对上述附件。
 
@@ -101,14 +103,14 @@ test "$(cat /sys/kernel/sched_ext/state)" = disabled
 
 ## 3. 安装固定版本的 SCX
 
-按原机版本复现时，优先使用同目录的二进制归档。先执行 `sha256sum -c SHA256SUMS`，再在来宾 root 终端运行：
+按当前来宾版本复现时，使用名称带 `current` 的二进制归档。先执行 `sha256sum -c SHA256SUMS`，再在来宾 root 终端运行：
 
 ```bash
 cd /var/tmp/wisp-repro
-mkdir -p scx-original
-tar --zstd -xf scx-1.1.4-openEuler-x86_64.tar.zst -C scx-original
+mkdir -p scx-current
+tar --zstd -xf scx-1.1.4-openEuler-x86_64-current.tar.zst -C scx-current
 for s in scx_lavd scx_bpfland scx_rusty; do
-  install -m 0755 "scx-original/$s" "/usr/local/bin/$s"
+  install -m 0755 "scx-current/$s" "/usr/local/bin/$s"
   "/usr/local/bin/$s" --version
 done
 sha256sum /usr/local/bin/scx_{lavd,bpfland,rusty}
@@ -118,7 +120,7 @@ sha256sum /usr/local/bin/scx_{lavd,bpfland,rusty}
 
 ### 从源码重建
 
-本次在 **Fedora 宿主**编译，宿主工具版本为 Rust/Cargo 1.99.1、Clang 22.1.8、GCC 16.2.1 和 binutils 2.46.1。调度器的目标是 openEuler 的 glibc 2.38。直接复制 Fedora 软件包或直接用宿主 glibc 链接，可能因依赖 `GLIBC_2.39` 而无法执行。以下在宿主构建，通过 SSH 从来宾读取开发链接库，不更改双方的系统库。将 `GUEST` 设置为自己已授权的来宾管理员 SSH 目标或 SSH 别名。
+本次在 **Fedora 宿主**编译。lavd 和 rusty 原制品使用 Rust/Cargo 1.99.1，bpfland 正式版使用 Rust/Cargo 1.100.0；Clang 均为 22.1.8，GCC 16.2.1，binutils 2.46.1。调度器的目标是 openEuler 的 glibc 2.38。直接复制 Fedora 软件包或直接用宿主 glibc 链接，可能因依赖 `GLIBC_2.39` 而无法执行。以下在宿主构建，通过 SSH 从来宾读取开发链接库，不更改双方的系统库。将 `GUEST` 设置为自己已授权的来宾管理员 SSH 目标或 SSH 别名。
 
 ```bash
 # 这些包装在 Fedora 宿主，Clang 需包含 BPF 目标
@@ -147,17 +149,23 @@ cd "$workdir_scx/scx"
 git checkout --detach c8ab7bd73b98702e6c49264c774e1b8d48a75886
 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$workdir_scx/guest-gcc" \
   cargo build --locked --release --target x86_64-unknown-linux-gnu \
-  -p scx_lavd -p scx_bpfland -p scx_rusty
+  -p scx_lavd -p scx_rusty
 
 stage_scx=target/x86_64-unknown-linux-gnu/release
-scp "$stage_scx/scx_lavd" "$stage_scx/scx_bpfland" "$stage_scx/scx_rusty" "$GUEST:/var/tmp/"
+scp "$stage_scx/scx_lavd" "$stage_scx/scx_rusty" "$GUEST:/var/tmp/"
+
+# bpfland 使用独立固定的官方正式版提交
+git checkout --detach e7b3a219617472cf78880ac424714e52c932db61
+CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$workdir_scx/guest-gcc" \
+  cargo build --locked --release --target x86_64-unknown-linux-gnu -p scx_bpfland
+scp "$stage_scx/scx_bpfland" "$GUEST:/var/tmp/"
 ssh "$GUEST" 'set -e; for s in scx_lavd scx_bpfland scx_rusty; do
   install -m 0755 "/var/tmp/$s" "/usr/local/bin/$s"
   "/usr/local/bin/$s" --version
 done'
 ```
 
-已按这套配方重建三个 x86_64 1.1.4 程序，最高 glibc 符号版本均为 2.38。部署后以实际加载核验为准。即使版本相同，编译路径、工具链和链接方式也可能改变二进制 SHA-256。Rusty 使用的固定提交必须保留，因为仅凭版本号无法区分是否包含该修复。[sched-ext 项目](https://github.com/sched-ext/scx)
+已按这套配方重建三个 x86_64 1.1.4 程序，最高 glibc 符号版本均为 2.38。部署后以实际加载核验为准。即使版本相同，编译路径、工具链和链接方式也可能改变二进制 SHA-256。三个程序的提交分别固定，仅凭 `1.1.4` 版本字符串无法区分 bpfland 的两种实现，也无法确认 rusty 的修复。[sched-ext 项目](https://github.com/sched-ext/scx)
 
 ## 4. 检出 Wisp 并运行评测
 
@@ -206,16 +214,19 @@ systemd-run --quiet --wait --pty --collect \
 
 正式矩阵的前台 worker 和后台线程各取 4、8、14，目标 RPS 为 250 到 2000、步长 250。前台 p99 上限 30 ms，目标 RPS 容差 ±2%，后台 `cpu-max-prime=20000`。采样周期约 1 秒，`runqueue_verified=false`。无温度传感器时记为空，保留定时冷却，避免把虚拟温度混入报告。硬件和宿主负荷会影响时序与吞吐，虚拟机与裸机数据分开比较。
 
+默认 `mixtest.json` 通过 `/usr/local/bin/scx_bpfland` 使用已启用的正式版。测试配置内容保持原哈希；程序版本通过二进制哈希区分。故障原因、安装备份和验证记录见 [bpfland 故障与兼容版本](BPFLAND.md)。本节的固定 Wisp 基线提供完整矩阵入口；当前工作树按小时分组的用法见 [Tests 说明](../../Tests/README.md)。
+
 ## 5. 已核验的复现范围
 
 - 对照源码归档核验了实际构建树内的 91,188 个归档常规文件，内容一致。在来宾从原始 tar 干净解包，应用附件的内核配置并运行 `olddefconfig` 后，配置逐字节一致，`kernelrelease` 为 `6.18.66-wisp618`。在当前内核中核对了 PSI、cgroup v2、BTF 和实际调度器加载能力。
 - 在来宾新建干净克隆，检出固定提交，应用附件补丁，重建 schbench 和 Collector，再跑 `--headless --check`。通过 **72 批、864 次**的配置预检。
 - 原来宾运行过独立的 eBPF 探针检查，得到 4 项调度指标并确认 5 个探针卸载。三种 SCX 1.1.4 曾在新内核初次核验中实际加载并卸载。
-- **阻塞项**。开启 PSI 后，原装 Bpfland 连续三次在就绪检查中触发 `Arena ... access at unmapped address` 并提前退出。原装 Bpfland 单独加载时也复现了同一错误，同提交重编版本同样失败。单独加载原装 Rusty 并卸载通过。不能把此前一次加载成功视为完整四策略矩阵可重复；直到实际就绪检查通过前，四策略验收应标为待验证。
+- **bpfland 故障及处理**。原 `c8ab7bd` 版本在切换后触发 Arena 访问错误，已定位到它的 `dsq_vtime` 地址缓存对当前内核字段清理行为的依赖。正式版 `e7b3a21` 已启用为 `/usr/local/bin/scx_bpfland`，原程序备份在 `/opt/wisp-schedulers/backups/scx_bpfland-c8ab7bd-original`。
+- 正式版完成 9 次顺序加载，其中 bpfland 5 次；普通用户 `wisp` 下的三组 30 秒混合负载均完整结束，调度器持续 enabled，卸载后退出 0 并恢复 disabled。启用默认路径后，又用原 `mixtest.json` 调用现有 `scheduler_preflight()`，依次核验 lavd、bpfland、rusty 的加载和卸载，监督进程退出 0。控制器检查由 root 发起，普通用户 cgroup 委派与 Collector 的完整就绪检查仍应按第 4 节运行。
 - 来宾用默认调度器做了 30 秒短测，前 4 / 后 4 / 250 RPS，实测 250 RPS、请求 p99 10.416 ms、后台 5705.53 events/s。该记录是功能校验，正式比较需重新生成完整矩阵。
 - 本次记录未在一台全新的 openEuler 虚拟机完成从 ISO 到 864 次的整链重放。未逐字节复建启动镜像或 SCX 二进制。原始 SCX 制品已随包固定。构建时间、路径、模块签名及 initramfs 生成环境均可能改变制品哈希。已验证的内核配置及附件哈希用于审计，评委应实际执行就绪检查后再启动矩阵。
 
-### 原机产物 SHA-256
+### 当前环境产物 SHA-256
 
 | 产物 | SHA-256 |
 | --- | --- |
@@ -224,7 +235,8 @@ systemd-run --quiet --wait --pty --collect \
 | `vmlinuz-6.18.66-wisp618` | `c8660d4573b6227c5235344f214d8c408c1523166732970ad0dbcfe9027b178f` |
 | `initramfs-6.18.66-wisp618.img` | `ffb12f9fae2ab53d58248ce41a48a478cf8e4c95a7e69239413c4c998f42c023` |
 | `scx_lavd` | `49889c8925ce3373fc50c3560feddb72d61e858004408e205d3190d0dd61ddb6` |
-| `scx_bpfland` | `1832fd8de360ada90b6b1f2f780f60416bb19ac2135ed6ac3f969660cdca6885` |
+| `scx_bpfland`（当前正式版） | `a6db9743fa48b541d105ec56938fc2f6d75cf8f344ae7ea5992430db98b2de37` |
+| `scx_bpfland`（历史故障版本） | `1832fd8de360ada90b6b1f2f780f60416bb19ac2135ed6ac3f969660cdca6885` |
 | `scx_rusty` | `afc958f880588a4f13b213ca97dd43b814332b90048f28199623d17ae8c0cfd7` |
 | `schbench` | `5f378cab3d6a6b7d6c79398bca81128979852b34eb527411c73dcd1d1cd1f132` |
 | `scheduler.bpf.o` | `938f7d810dc571498816e5654cbdc090f5d97d46111c94ab40f52efe1cb765fd` |

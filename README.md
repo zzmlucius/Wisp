@@ -36,7 +36,7 @@ Mixbench 同时运行前台 schbench 和后台 sysbench CPU。前台按固定 RP
 | 冷却 | 每次尝试前 30 秒，批次之间额外休息 45 秒 |
 | 调度事件采集 | 使用 `scheduler.bpf.o`，每次尝试结束后卸载探针，`runqueue_verified=false` |
 
-全量共 **72 批、216 轮、864 次尝试**。每轮四种调度器的结果都保存后，终端显示进度。仅负载和等待约 15 小时 17 分钟，实际耗时还包括准备、调度器切换和收尾。启动时可能需要输入一次 sudo 密码，后续授权非交互。队列运行期间阻止熄屏和休眠，结束或按 Ctrl+C 后释放。
+全量共 **72 批、216 轮、864 次尝试**，拆为 **18 组，每组 4 批、48 次尝试**。每组负载及冷却约 50 分钟，另加准备和切换，预计约一小时。分组表和 openEuler 委派启动命令见 [Tests 说明](Tests/README.md)。每轮四种调度器的结果都保存后，终端显示进度。仅负载和等待约 15 小时 17 分钟，实际耗时还包括准备、调度器切换和收尾。启动时可能需要输入一次 sudo 密码，后续授权非交互。队列运行期间阻止熄屏和休眠，结束或按 Ctrl+C 后释放。
 
 从 Wisp 根目录运行：
 
@@ -44,7 +44,9 @@ Mixbench 同时运行前台 schbench 和后台 sysbench CPU。前台按固定 RP
 make -C Agent/Collector bpf      # 构建采集器和调度探针
 ./Tests/Finegraintest.py --check      # 检查配置和依赖
 ./Tests/Finegraintest.py --check-ebpf # 实跑一次，检查调度指标和探针卸载
-./Tests/Finegraintest.py              # 运行全量队列
+./Tests/Finegraintest.py --list-groups # 查看 18 组配置
+./Tests/Finegraintest.py --group 1     # 运行第 1 组，依次到第 18 组
+./Tests/Finegraintest.py --all         # 连续运行全量队列
 ```
 
 基准成绩写入 `summary.csv`，逐次负载向量另存为 `finegrain-workload.csv`，采样状态和元数据使用同一文件名前缀。新结果位于 `Bench/Mixbench/bench/results/finegraintest/`。本机已有的两批合并数据位于 `Agent/Collector/result/`。
