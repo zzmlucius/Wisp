@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Mapping
 from collections import deque
 from time import monotonic_ns
 
@@ -25,13 +26,33 @@ class Switcher:
         self.confirmed_ns = monotonic_ns()
         self.samples.clear()
 
+    def _fallback_to_default(self):
+        if self.controller.active:
+            unexpected = self.controller.stop()
+            if unexpected:
+                LOG.warning("Scheduler stopped unexpectedly: %s", unexpected)
+        state = self.controller.initial()
+        if (state["state"] != "disabled" or state["ops"] is not None
+                or state["switch_all"] != "0"):
+            raise PolicyError("Could not confirm fallback to default")
+        self.controller.verify(state)
+        self._record("default", state)
+
     def _still_current(self):
         try:
             self.controller.verify(self.state)
-        except PolicyError as exc:
+        except (OSError, RuntimeError) as exc:
+            # PolicyError and ControlError inherit RuntimeError under either
+            # import path used by the benchmark entry points.
             self.samples.clear()
             self.confirmed_ns = None
             LOG.warning("Discarded observation: %s", exc)
+            try:
+                state = self.controller.initial()
+                if state["state"] == "disabled":
+                    self._fallback_to_default()
+            except (OSError, RuntimeError, ValueError):
+                LOG.exception("Could not recover a confirmed default state")
             return False
 
         if self.confirmed_ns is None:
@@ -59,6 +80,9 @@ class Switcher:
         if not self._still_current():
             return "stale"
 
+        if not isinstance(prediction, Mapping) or "predicted_policy" not in prediction:
+            LOG.warning("Invalid prediction result: %r", prediction)
+            return "invalid_prediction"
         target = prediction["predicted_policy"]
         if target is None:
             LOG.info("No recommendation: %s", prediction.get("reason"))
@@ -66,6 +90,14 @@ class Switcher:
         if target not in POLICIES:
             LOG.warning("Unknown policy: %r", target)
             return "invalid_policy"
+        start = prediction.get("window_start_ns")
+        end = prediction.get("window_end_ns")
+        if type(start) is not int or type(end) is not int or not 0 <= start < end:
+            LOG.warning("Invalid prediction window: %r, %r", start, end)
+            return "invalid_prediction"
+        if start < self.confirmed_ns or end > monotonic_ns():
+            LOG.warning("Discarded recommendation outside the current policy period")
+            return "stale"
         if target == self.policy:
             return "unchanged"
 
@@ -79,11 +111,7 @@ class Switcher:
             LOG.exception("Switch to %s failed", target)
             self.samples.clear()
             self.confirmed_ns = None
-            self.controller.stop()
-            state = self.controller.initial()
-            if state["state"] != "disabled":
-                raise PolicyError("Could not confirm fallback to default")
-            self._record("default", state)
+            self._fallback_to_default()
             return "fallback"
 
         self._record(target, state)
