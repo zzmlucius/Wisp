@@ -1,7 +1,7 @@
 """Stable policy-prediction interface shared by the Wisp model layer."""
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import NotRequired, TypedDict, cast
 
 if __package__:
     from .features import POLICIES, PolicyName, Sample, UnusableWindow, read_json, validate_schema, window_vector
@@ -15,11 +15,14 @@ class Recommendation(TypedDict):
     predicted_policy: PolicyName
     window_start_ns: int
     window_end_ns: int
+    scores: NotRequired[dict[str, float | None]]
+    reason: NotRequired[str]
 
 
 class NoRecommendation(TypedDict):
     predicted_policy: None
     reason: str
+    scores: NotRequired[dict[str, float | None]]
 
 
 PredictionResult = Recommendation | NoRecommendation
@@ -46,7 +49,11 @@ class PolicyPredictor:
         if metadata["scikit_learn_version"] != sklearn.__version__:
             raise ValueError(f"Model requires scikit-learn {metadata['scikit_learn_version']}")
         name = metadata.get("model_name", "decision-tree")
-        return cls(joblib.load(directory / "model.joblib"), read_json(directory / "feature_schema.json"), name)
+        model = joblib.load(directory / "model.joblib")
+        schema = read_json(directory / "feature_schema.json")
+        if metadata.get("task") == "pairwise":
+            return PairwisePolicyPredictor(model, schema, name, metadata["supported_combinations"])
+        return cls(model, schema, name)
 
     @classmethod
     def load_selected(cls, model_name: str = "decision-tree",
@@ -78,3 +85,39 @@ class PolicyPredictor:
             raise ValueError(f"Model returned an unknown policy: {prediction}")
         return {"predicted_policy": cast(PolicyName, prediction),
                 "window_start_ns": start, "window_end_ns": end}
+
+
+class PairwisePolicyPredictor(PolicyPredictor):
+    """Use one current observation to score all supported candidate policies."""
+
+    def __init__(self, model, schema, model_name, supported):
+        from .pairwise import validate_pair_schema
+
+        validate_pair_schema(schema)
+        if model.n_features_in_ != len(schema["feature_names"]) or set(model.classes_) != {0, 1}:
+            raise ValueError("Pairwise model does not match the binary feature schema")
+        self.supported = {tuple(pair) for pair in supported}
+        if not self.supported <= {(a, b) for a in POLICIES for b in POLICIES if a != b}:
+            raise ValueError("Invalid pairwise policy combinations")
+        self.model, self.schema, self.model_name = model, schema, model_name
+
+    def scores_for_vector(self, current_policy, vector):
+        from .pairwise import model_scores
+
+        return model_scores(self.model, self.supported, current_policy, vector)
+
+    def predict_policy(self, current_policy, samples, *, bounds=None) -> PredictionResult:
+        from .pairwise import recommendation
+
+        if bounds is not None and not 0 <= bounds[0] < bounds[1]:
+            raise ValueError("Prediction bounds must satisfy 0 <= start_ns < decision_ns")
+        try:
+            vector, (start, end) = window_vector(current_policy, samples, self.schema["observation"],
+                                                 bounds=bounds, skip_unusable=True)
+        except UnusableWindow as exc:
+            return {"predicted_policy": None, "reason": str(exc),
+                    "scores": dict.fromkeys(p for p in POLICIES if p != current_policy)}
+        scores = self.scores_for_vector(current_policy, vector)
+        policy, reason = recommendation(current_policy, scores)
+        return {"predicted_policy": policy, "window_start_ns": start, "window_end_ns": end,
+                "scores": scores, "reason": reason}

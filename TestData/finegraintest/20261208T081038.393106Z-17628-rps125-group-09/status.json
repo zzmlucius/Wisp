@@ -1,0 +1,216 @@
+{
+  "status": "completed_with_invalid_results",
+  "started_utc": "2026-12-08T08:11:03.659022+00:00",
+  "inhibition": {
+    "status": "released",
+    "gnome_flags": 0,
+    "logind_what": "sleep:idle",
+    "headless": true,
+    "scope": "entire queue, including cooldown and authentication"
+  },
+  "jobs": [
+    {
+      "name": "8-8-125-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "125",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T081038.393106Z-17628-rps125-group-09/results/8-8-125-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T081038.393106Z-17628-rps125-group-09/inputs/8-8-125-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T08:11:03.709660+00:00",
+      "log": "logs/8-8-125-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T08:24:36.338558+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T081038.393106Z-17628-rps125-group-09/results/8-8-125-unknown_20261208T081103.712703Z-17628"
+      ]
+    },
+    {
+      "name": "8-8-375-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "375",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T081038.393106Z-17628-rps125-group-09/results/8-8-375-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T081038.393106Z-17628-rps125-group-09/inputs/8-8-375-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T08:25:21.398102+00:00",
+      "log": "logs/8-8-375-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T08:38:56.881385+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T081038.393106Z-17628-rps125-group-09/results/8-8-375-unknown_20261208T082521.401951Z-17628"
+      ]
+    },
+    {
+      "name": "8-8-625-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "625",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T081038.393106Z-17628-rps125-group-09/results/8-8-625-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T081038.393106Z-17628-rps125-group-09/inputs/8-8-625-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T08:39:41.961888+00:00",
+      "log": "logs/8-8-625-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T08:53:17.541688+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T081038.393106Z-17628-rps125-group-09/results/8-8-625-unknown_20261208T083941.966564Z-17628"
+      ]
+    },
+    {
+      "name": "8-8-875-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "875",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T081038.393106Z-17628-rps125-group-09/results/8-8-875-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T081038.393106Z-17628-rps125-group-09/inputs/8-8-875-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T08:54:02.597809+00:00",
+      "log": "logs/8-8-875-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T09:07:37.169492+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T081038.393106Z-17628-rps125-group-09/results/8-8-875-unknown_20261208T085402.602092Z-17628"
+      ]
+    }
+  ],
+  "phase": "testing",
+  "batch_rest_s": 45,
+  "finished_utc": "2026-12-08T09:07:37.173016+00:00"
+}

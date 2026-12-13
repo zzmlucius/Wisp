@@ -1,0 +1,1616 @@
+{
+  "status": "completed_with_invalid_results",
+  "started_utc": "2026-12-08T17:16:28.854217+00:00",
+  "inhibition": {
+    "status": "released",
+    "gnome_flags": 0,
+    "logind_what": "sleep:idle",
+    "headless": true,
+    "scope": "entire queue, including cooldown and authentication"
+  },
+  "jobs": [
+    {
+      "name": "8-8-1125-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1125",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-8-1125-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/8-8-1125-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T17:16:28.905813+00:00",
+      "log": "logs/8-8-1125-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T17:30:03.369718+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-8-1125-unknown_20261208T171628.909900Z-6840"
+      ]
+    },
+    {
+      "name": "8-8-1375-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1375",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-8-1375-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/8-8-1375-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T17:30:48.430830+00:00",
+      "log": "logs/8-8-1375-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T17:44:22.597959+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-8-1375-unknown_20261208T173048.435764Z-6840"
+      ]
+    },
+    {
+      "name": "8-8-1625-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1625",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-8-1625-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/8-8-1625-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T17:45:07.677112+00:00",
+      "log": "logs/8-8-1625-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T17:58:41.546703+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-8-1625-unknown_20261208T174507.682004Z-6840"
+      ]
+    },
+    {
+      "name": "8-8-1875-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1875",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-8-1875-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/8-8-1875-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T17:59:26.626660+00:00",
+      "log": "logs/8-8-1875-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T18:12:58.844098+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-8-1875-unknown_20261208T175926.631481Z-6840"
+      ]
+    },
+    {
+      "name": "8-14-125-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "125",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-125-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=14",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/8-14-125-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T18:13:43.908864+00:00",
+      "log": "logs/8-14-125-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T18:27:22.318273+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-125-unknown_20261208T181343.913338Z-6840"
+      ]
+    },
+    {
+      "name": "8-14-375-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "375",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-375-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=14",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/8-14-375-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T18:28:07.381849+00:00",
+      "log": "logs/8-14-375-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T18:41:42.832899+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-375-unknown_20261208T182807.387636Z-6840"
+      ]
+    },
+    {
+      "name": "8-14-625-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "625",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-625-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=14",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/8-14-625-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T18:42:27.911528+00:00",
+      "log": "logs/8-14-625-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T18:56:06.947209+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-625-unknown_20261208T184227.916086Z-6840"
+      ]
+    },
+    {
+      "name": "8-14-875-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "875",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-875-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=14",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/8-14-875-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T18:56:52.006859+00:00",
+      "log": "logs/8-14-875-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T19:10:29.658604+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-875-unknown_20261208T185652.011462Z-6840"
+      ]
+    },
+    {
+      "name": "8-14-1125-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1125",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-1125-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=14",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/8-14-1125-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T19:11:14.718730+00:00",
+      "log": "logs/8-14-1125-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T19:24:50.404880+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-1125-unknown_20261208T191114.723369Z-6840"
+      ]
+    },
+    {
+      "name": "8-14-1375-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1375",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-1375-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=14",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/8-14-1375-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T19:25:35.467374+00:00",
+      "log": "logs/8-14-1375-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T19:39:12.485974+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-1375-unknown_20261208T192535.472860Z-6840"
+      ]
+    },
+    {
+      "name": "8-14-1625-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1625",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-1625-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=14",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/8-14-1625-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T19:39:57.546122+00:00",
+      "log": "logs/8-14-1625-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T19:53:31.771189+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-1625-unknown_20261208T193957.551197Z-6840"
+      ]
+    },
+    {
+      "name": "8-14-1875-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "8",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1875",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-1875-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=14",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/8-14-1875-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T19:54:16.869227+00:00",
+      "log": "logs/8-14-1875-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T20:07:50.641044+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/8-14-1875-unknown_20261208T195416.878207Z-6840"
+      ]
+    },
+    {
+      "name": "14-4-125-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "125",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-125-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=4",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-4-125-unknown.json",
+      "status": "completed",
+      "started_utc": "2026-12-08T20:08:35.711765+00:00",
+      "log": "logs/14-4-125-unknown.log",
+      "exit_code": 0,
+      "finished_utc": "2026-12-08T20:22:07.319263+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-125-unknown_20261208T200835.716594Z-6840"
+      ]
+    },
+    {
+      "name": "14-4-375-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "375",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-375-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=4",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-4-375-unknown.json",
+      "status": "completed",
+      "started_utc": "2026-12-08T20:22:52.397320+00:00",
+      "log": "logs/14-4-375-unknown.log",
+      "exit_code": 0,
+      "finished_utc": "2026-12-08T20:36:23.932435+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-375-unknown_20261208T202252.402188Z-6840"
+      ]
+    },
+    {
+      "name": "14-4-625-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "625",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-625-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=4",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-4-625-unknown.json",
+      "status": "completed",
+      "started_utc": "2026-12-08T20:37:09.000014+00:00",
+      "log": "logs/14-4-625-unknown.log",
+      "exit_code": 0,
+      "finished_utc": "2026-12-08T20:50:40.686804+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-625-unknown_20261208T203709.005003Z-6840"
+      ]
+    },
+    {
+      "name": "14-4-875-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "875",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-875-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=4",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-4-875-unknown.json",
+      "status": "completed",
+      "started_utc": "2026-12-08T20:51:25.771967+00:00",
+      "log": "logs/14-4-875-unknown.log",
+      "exit_code": 0,
+      "finished_utc": "2026-12-08T21:04:57.288697+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-875-unknown_20261208T205125.777725Z-6840"
+      ]
+    },
+    {
+      "name": "14-4-1125-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1125",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-1125-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=4",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-4-1125-unknown.json",
+      "status": "completed",
+      "started_utc": "2026-12-08T21:05:42.367346+00:00",
+      "log": "logs/14-4-1125-unknown.log",
+      "exit_code": 0,
+      "finished_utc": "2026-12-08T21:19:13.956451+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-1125-unknown_20261208T210542.372309Z-6840"
+      ]
+    },
+    {
+      "name": "14-4-1375-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1375",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-1375-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=4",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-4-1375-unknown.json",
+      "status": "completed",
+      "started_utc": "2026-12-08T21:19:59.055000+00:00",
+      "log": "logs/14-4-1375-unknown.log",
+      "exit_code": 0,
+      "finished_utc": "2026-12-08T21:33:30.644451+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-1375-unknown_20261208T211959.065753Z-6840"
+      ]
+    },
+    {
+      "name": "14-4-1625-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1625",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-1625-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=4",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-4-1625-unknown.json",
+      "status": "completed",
+      "started_utc": "2026-12-08T21:34:15.743703+00:00",
+      "log": "logs/14-4-1625-unknown.log",
+      "exit_code": 0,
+      "finished_utc": "2026-12-08T21:47:47.241994+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-1625-unknown_20261208T213415.752865Z-6840"
+      ]
+    },
+    {
+      "name": "14-4-1875-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1875",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-1875-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=4",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-4-1875-unknown.json",
+      "status": "completed",
+      "started_utc": "2026-12-08T21:48:32.340208+00:00",
+      "log": "logs/14-4-1875-unknown.log",
+      "exit_code": 0,
+      "finished_utc": "2026-12-08T22:02:03.914228+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-4-1875-unknown_20261208T214832.349733Z-6840"
+      ]
+    },
+    {
+      "name": "14-8-125-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "125",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-125-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-8-125-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T22:02:49.010474+00:00",
+      "log": "logs/14-8-125-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T22:16:21.594619+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-125-unknown_20261208T220249.020773Z-6840"
+      ]
+    },
+    {
+      "name": "14-8-375-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "375",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-375-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-8-375-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T22:17:06.667195+00:00",
+      "log": "logs/14-8-375-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T22:30:39.271073+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-375-unknown_20261208T221706.673034Z-6840"
+      ]
+    },
+    {
+      "name": "14-8-625-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "625",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-625-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-8-625-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T22:31:24.335215+00:00",
+      "log": "logs/14-8-625-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T22:44:58.772361+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-625-unknown_20261208T223124.340555Z-6840"
+      ]
+    },
+    {
+      "name": "14-8-875-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "875",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-875-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-8-875-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T22:45:43.835784+00:00",
+      "log": "logs/14-8-875-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T22:59:17.521996+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-875-unknown_20261208T224543.841201Z-6840"
+      ]
+    },
+    {
+      "name": "14-8-1125-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1125",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-1125-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-8-1125-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T23:00:02.586133+00:00",
+      "log": "logs/14-8-1125-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T23:13:35.984963+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-1125-unknown_20261208T230002.591986Z-6840"
+      ]
+    },
+    {
+      "name": "14-8-1375-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1375",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-1375-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-8-1375-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T23:14:21.046447+00:00",
+      "log": "logs/14-8-1375-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T23:27:55.234491+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-1375-unknown_20261208T231421.052408Z-6840"
+      ]
+    },
+    {
+      "name": "14-8-1625-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1625",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-1625-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-8-1625-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T23:28:40.315124+00:00",
+      "log": "logs/14-8-1625-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T23:42:13.872604+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-1625-unknown_20261208T232840.320767Z-6840"
+      ]
+    },
+    {
+      "name": "14-8-1875-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "1875",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-1875-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-8-1875-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T23:42:58.935047+00:00",
+      "log": "logs/14-8-1875-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-08T23:56:32.338838+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-8-1875-unknown_20261208T234258.940853Z-6840"
+      ]
+    },
+    {
+      "name": "14-14-125-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "125",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-14-125-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=14",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-14-125-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-08T23:57:17.417658+00:00",
+      "log": "logs/14-14-125-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-09T00:10:50.905383+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-14-125-unknown_20261208T235717.422894Z-6840"
+      ]
+    },
+    {
+      "name": "14-14-375-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "375",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-14-375-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=14",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-14-375-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-09T00:11:36.004317+00:00",
+      "log": "logs/14-14-375-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-09T00:25:12.328516+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-14-375-unknown_20261209T001136.014080Z-6840"
+      ]
+    },
+    {
+      "name": "14-14-625-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "625",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-14-625-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=14",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-14-625-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-09T00:25:57.390428+00:00",
+      "log": "logs/14-14-625-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-09T00:39:31.086486+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-14-625-unknown_20261209T002557.396268Z-6840"
+      ]
+    },
+    {
+      "name": "14-14-875-unknown",
+      "command": {
+        "front": [
+          "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+          "-m",
+          "1",
+          "-t",
+          "14",
+          "-r",
+          "30",
+          "-F",
+          "256",
+          "-n",
+          "5",
+          "-s",
+          "100",
+          "-w",
+          "0",
+          "-z",
+          "0",
+          "-i",
+          "31",
+          "-R",
+          "875",
+          "-j",
+          "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-14-875-unknown/run-NNN/POLICY/front-native.json"
+        ],
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=14",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/inputs/14-14-875-unknown.json",
+      "status": "completed_with_invalid_results",
+      "started_utc": "2026-12-09T00:40:16.146845+00:00",
+      "log": "logs/14-14-875-unknown.log",
+      "exit_code": 1,
+      "finished_utc": "2026-12-09T00:53:52.649821+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261208T171558.255350Z-6840-rps125-groups-10-11-12-13-14-15-16-17/results/14-14-875-unknown_20261209T004016.152155Z-6840"
+      ]
+    }
+  ],
+  "phase": "testing",
+  "batch_rest_s": 45,
+  "finished_utc": "2026-12-09T00:53:52.657430+00:00"
+}

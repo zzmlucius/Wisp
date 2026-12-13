@@ -2,7 +2,50 @@
 
 [Finegraintest.py](Finegraintest.py) 生成测试矩阵和 Collector 配置。[finegrain_queue.py](finegrain_queue.py) 负责预检、sudo 授权、防休眠、随机测试四种调度器、冷却和保存进度。
 
+## 分两批运行，每批约 8 小时
+
+| 参数 | 目标 RPS | 对应一小时组号 |
+| --- | --- | --- |
+| `--part 1` | 250、500、750、1000 | 1、3、5、7、9、11、13、15、17 |
+| `--part 2` | 1250、1500、1750、2000 | 2、4、6、8、10、12、14、16、18 |
+
+每批覆盖全部 9 种前后台线程组合，共 36 种配置、108 轮、432 次尝试。单次负载 30 秒、冷却 30 秒，配置间休息 45 秒，共 7 小时 38 分 15 秒。来宾配置的每次调度器稳定等待为 5 秒，计入后约 8 小时 14 分钟，另有预检和收尾开销。每批使用一个 Python 队列，启动时认证一次 sudo，组内自动刷新。结果目录以 `-part-01` 或 `-part-02` 结尾，`group.json` 记录批号、原组号和实际配置。
+
+在 Fedora 的 **GNOME 桌面终端**运行下方整条命令。若当前看到 openEuler 的 `[root@localhost ~]#`，先用 `exit` 退出 SSH 回到 Fedora，或在 Fedora 桌面另开一个终端。可运行 `cat /etc/os-release` 确认当前系统为 Fedora。命令内的 `ssh` 会连接来宾，并执行其中的 `systemd-run`。先确认来宾运行 `6.18.66-wisp618`。最外层的 `systemd-inhibit` 防止 Fedora 自动休眠，`gnome-session-inhibit` 阻止 GNOME 因空闲而熄屏。来宾进程通过 `--headless` 持有来宾的休眠锁。命令退出时释放这些锁，恢复原来的自动熄屏行为。
+
+```sh
+systemd-inhibit --no-ask-password --what=idle:sleep --mode=block \
+  --who=Wisp-Finegraintest --why='OpenEuler benchmark' -- \
+  gnome-session-inhibit --inhibit=idle --inhibit=suspend \
+  --app-id=Wisp-Finegraintest --reason='OpenEuler benchmark' \
+  ssh -t root@192.168.122.122 'systemd-run --quiet --wait --pty --collect \
+    -p User=wisp -p Delegate=yes -p DelegateSubgroup=manager \
+    --working-directory=/opt/Wisp --setenv=PATH=/usr/local/bin:/usr/sbin:/usr/bin \
+    /opt/Wisp/Tests/Finegraintest.py --headless --part 1'
+```
+
+首次验证可在远端命令结束引号前加 `--check-ready`。下一批将 `--part 1` 改为 `--part 2`。运行期间保持该终端和 SSH 连接，避免手动锁屏、合盖或挂起宿主机。
+
 ## 按一小时分组
+
+第二批可先用 `--groups 2 4` 运行约两小时。将上面 Fedora 防熄屏命令内的 `--part 1` 改为 `--groups 2 4`。它覆盖前台 4 worker、后台 4 或 8 线程、目标 RPS 1250、1500、1750、2000，共 8 种配置、24 轮、96 次尝试。按来宾已配置的等待时间计算为 1 小时 49 分 15 秒，另有预检、准备和收尾。整段使用同一个队列，结果目录以 `-groups-02-04` 结尾。
+
+第 2、4、6 组完成后，可一次运行剩余第 8、10、12、14、16、18 组，共 24 种配置、72 轮、288 次尝试。固定负载和等待共 5 小时 29 分 15 秒，计入预检、准备和收尾预计约 6 小时。
+
+从 Fedora GNOME 终端运行最后一批。
+
+```sh
+systemd-inhibit --no-ask-password --what=idle:sleep --mode=block \
+  --who=Wisp-Finegraintest --why='OpenEuler benchmark' -- \
+  gnome-session-inhibit --inhibit=idle --inhibit=suspend \
+  --app-id=Wisp-Finegraintest --reason='OpenEuler benchmark' \
+  ssh -t root@192.168.122.122 'systemd-run --quiet --wait --pty --collect \
+    -p User=wisp -p Delegate=yes -p DelegateSubgroup=manager \
+    --working-directory=/opt/Wisp --setenv=PATH=/usr/local/bin:/usr/sbin:/usr/bin \
+    /opt/Wisp/Tests/Finegraintest.py --headless --groups 8 10 12 14 16 18'
+```
+
+来宾结果目录以 `-groups-08-10-12-14-16-18` 结尾。
 
 完整矩阵为前台 worker 4、8、14 × 后台线程 4、8、14 × RPS 250 到 2000（步长 250），共 72 种配置。每种配置重复 3 轮，每轮随机测试 default、lavd、bpfland、rusty，共 864 次尝试。
 
@@ -42,6 +85,20 @@
 
 ## openEuler 虚拟机
 
+### 单侧基准与 125 RPS 网格
+
+从 Fedora GNOME 终端使用上面的防熄屏命令，将远端脚本结尾的 `--part 1` 换为下表参数。每种配置依旧运行 30 秒，重复三轮，每轮随机测试四种调度器，并保留 Collector 采样。
+
+| 场景 | 参数 | 配置和耗时 |
+| --- | --- | --- |
+| 纯后台 | `--baseline back` | sysbench 4、8、14 线程，共 3 种配置、36 次，固定负载和等待约 41 分钟 |
+| 纯前台，低档 | `--baseline front --rps-step 125 --part 1` | schbench 4、8、14 worker，125 到 1000 RPS，共 24 种配置、288 次，约 5 小时 29 分钟 |
+| 纯前台，高档 | `--baseline front --rps-step 125 --part 2` | 1125 到 2000 RPS，其余同低档 |
+| 混合，第 1 组 | `--rps-step 125 --group 1` | 前 4 后 4，125、375、625、875 RPS，共 4 种配置、48 次，约 54 分钟 |
+| 混合，全部缺口 | `--rps-step 125 --all` | 9 种线程组合 × 8 个新增 RPS 档位，共 72 种配置、864 次，约 16 小时 29 分钟 |
+
+耗时按 5 秒调度器稳定等待配置计算，另有预检、准备和收尾。用 `--rps-step 125 --list-groups` 查看 18 组，也可用 `--rps-step 125 --groups 1 2` 合并运行约两小时。混合补测档位为 125、375、625、875、1125、1375、1625、1875 RPS，汇总时与原有 250 倍数档位合并。纯后台的 RPS 记为空。纯前台基准覆盖完整的 125 步长档位，可与同 worker、同 RPS 的混合测试对照。单侧基准结果用 `baseline-front`、`baseline-back` 后缀区分，125 步长结果名包含 `rps125`。
+
 系统依赖、内核和调度器安装见 [openEuler 复现手册](../docs/openeuler-sp3-wisp618/README.md)。配置里的 CPU 范围、程序路径必须符合来宾。可通过 `--config` 指定独立的 VM 配置，配置中相对路径按配置文件所在目录解析。归档中的 VM 示例需先复制到 Mixbench 目录，再核对 CPU 范围。
 
 ```sh
@@ -62,4 +119,25 @@ systemd-run --quiet --wait --pty --collect \
 
 无 GNOME 的来宾使用 `--headless`，以 logind 阻止来宾休眠。要求 cgroup v2、CPU 与 I/O PSI，以及可写的委派 cgroup。无可用 CPU 温度传感器时记为空，继续执行定时冷却。宿主 Fedora 也需保持唤醒。`runqueue_verified` 保持 `false`。
 
-现有复现记录中 bpfland 开启 PSI 后曾报 `Arena ... access at unmapped address`。请先运行 `--check-ready` 并确认通过，再启动正式分组；代码分组验证无法替代来宾实际加载验证。
+### 首批八小时内的混合补测
+
+第 1–8 组覆盖前台 4 worker 配后台 4、8、14 线程，以及前台 8 worker 配后台 4 线程。四个线程组合都跑八个新增 RPS 档位，共 32 种配置、96 轮、384 次。固定负载和等待为 7 小时 19 分 15 秒，实际耗时另计准备和收尾。
+
+从 Fedora GNOME 终端执行。先确认来宾已启动 `6.18.66-wisp618`。
+
+```sh
+timeout --signal=TERM --kill-after=15s 28770s \
+  systemd-inhibit --no-ask-password --what=idle:sleep --mode=block \
+  --who=Wisp-Finegraintest-125 --why='OpenEuler benchmark' -- \
+  gnome-session-inhibit --inhibit=idle --inhibit=suspend \
+  --app-id=Wisp-Finegraintest-125 --reason='OpenEuler benchmark' \
+  ssh -t root@192.168.122.122 'systemd-run --quiet --wait --pty --collect \
+    -p User=wisp -p Delegate=yes -p DelegateSubgroup=manager \
+    -p RuntimeMaxSec=7h57min -p TimeoutStopSec=60s -p KillMode=mixed \
+    --working-directory=/opt/Wisp --setenv=PATH=/usr/local/bin:/usr/sbin:/usr/bin \
+    /opt/Wisp/Tests/Finegraintest.py --headless --rps-step 125 --groups 1 2 3 4 5 6 7 8'
+```
+
+来宾服务达到 7 小时 57 分钟时发送 SIGTERM，请求脚本保存进度并卸载调度器，最多给 60 秒收尾。Fedora 外层命令从启动起最多 7 小时 59 分 45 秒，随命令退出释放 GNOME 防熄屏锁和 logind 防休眠锁。正常完成也立即释放。若触发时限，可在结果目录的 `status.json` 查看完成进度。首批完整结束后剩第 9–18 组。
+
+来宾默认路径 `/usr/local/bin/scx_bpfland` 使用已验证的官方 v1.1.4 正式版。程序哈希、历史故障与回退方法见 [bpfland 环境记录](../docs/openeuler-sp3-wisp618/BPFLAND.md)。

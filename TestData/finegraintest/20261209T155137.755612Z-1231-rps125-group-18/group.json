@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "group": 18,
+  "total_groups": 18,
+  "part": null,
+  "groups": [
+    18
+  ],
+  "case": "mixed",
+  "rps_step": 125,
+  "settings_path": "/opt/Wisp/Bench/Mixbench/mixtest.json",
+  "rounds_per_batch": 3,
+  "configurations": [
+    {
+      "front_workers": 14,
+      "back_threads": 14,
+      "rps": 1125
+    },
+    {
+      "front_workers": 14,
+      "back_threads": 14,
+      "rps": 1375
+    },
+    {
+      "front_workers": 14,
+      "back_threads": 14,
+      "rps": 1625
+    },
+    {
+      "front_workers": 14,
+      "back_threads": 14,
+      "rps": 1875
+    }
+  ],
+  "attempt_count": 48
+}

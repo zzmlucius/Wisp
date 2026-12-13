@@ -1,0 +1,116 @@
+{
+  "selected": [
+    "scx_lavd",
+    "scx_bpfland",
+    "scx_rusty"
+  ],
+  "controller": {
+    "status": "closed",
+    "startup_transitions": [
+      {
+        "policy": "scx_lavd",
+        "monotonic_s": 36.257101368,
+        "state": {
+          "state": "disabled",
+          "ops": null,
+          "enable_seq": "0",
+          "switch_all": "0"
+        }
+      },
+      {
+        "policy": "scx_lavd",
+        "monotonic_s": 39.63112336,
+        "state": {
+          "state": "enabled",
+          "ops": "lavd_1.1.4_x86_64_unknown_linux_gnu",
+          "enable_seq": "1",
+          "switch_all": "1"
+        }
+      },
+      {
+        "policy": "scx_bpfland",
+        "monotonic_s": 45.738764544,
+        "state": {
+          "state": "disabled",
+          "ops": null,
+          "enable_seq": "1",
+          "switch_all": "0"
+        }
+      },
+      {
+        "policy": "scx_bpfland",
+        "monotonic_s": 45.891634639,
+        "state": {
+          "state": "enabled",
+          "ops": "bpfland_1.1.4_x86_64_unknown_linux_gnu",
+          "enable_seq": "2",
+          "switch_all": "1"
+        }
+      },
+      {
+        "policy": "scx_rusty",
+        "monotonic_s": 51.940785826,
+        "state": {
+          "state": "disabled",
+          "ops": null,
+          "enable_seq": "2",
+          "switch_all": "0"
+        }
+      },
+      {
+        "policy": "scx_rusty",
+        "monotonic_s": 52.195505453,
+        "state": {
+          "state": "enabling",
+          "ops": "rusty_1.1.4_x86_64_unknown_linux_gnu",
+          "enable_seq": "2",
+          "switch_all": "1"
+        }
+      },
+      {
+        "policy": "scx_rusty",
+        "monotonic_s": 52.24624611,
+        "state": {
+          "state": "enabled",
+          "ops": "rusty_1.1.4_x86_64_unknown_linux_gnu",
+          "enable_seq": "3",
+          "switch_all": "1"
+        }
+      }
+    ],
+    "sleep_inhibition": {
+      "what": "idle:sleep",
+      "mode": "block",
+      "status": "released",
+      "command": [
+        "/usr/bin/systemd-inhibit",
+        "--what=idle:sleep",
+        "--mode=block",
+        "--who=mixtest",
+        "--why=mixed workload benchmark in progress",
+        "--"
+      ]
+    },
+    "command": [
+      "sudo",
+      "-n",
+      "/usr/bin/systemd-inhibit",
+      "--what=idle:sleep",
+      "--mode=block",
+      "--who=mixtest",
+      "--why=mixed workload benchmark in progress",
+      "--",
+      "/usr/bin/python3",
+      "-I",
+      "/opt/Wisp/Bench/Compile/compilebench_runner/scheduler_worker.py",
+      "[[\"/usr/local/bin/scx_lavd\"], [\"/usr/local/bin/scx_bpfland\", \"--primary-domain\", \"all\"], [\"/usr/local/bin/scx_rusty\"]]"
+    ],
+    "log": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261207T000307.615137Z-1224-groups-08-10-12-14-16-18/scheduler-preflight/scheduler-controller.log",
+    "supervisor": {
+      "ready": true,
+      "pid": 1367,
+      "euid": 0
+    },
+    "exit_code": 0
+  }
+}

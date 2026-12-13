@@ -144,7 +144,7 @@ def read_runs(root):
     return configs, runs
 
 
-def observation(path, schema):
+def observation(path, schema, *, execution_bounds=None):
     prefixes = [prefix for prefix in ("finegrain-workload", "workload")
                 if (path / f"{prefix}-meta.json").is_file()]
     if len(prefixes) != 1:
@@ -155,7 +155,12 @@ def observation(path, schema):
             or meta["interval_ns"] != schema["window"]["interval_ns"]):
         raise UnusableWindow("collector incomplete or sampling interval differs from schema")
     bounds = meta["joint_process_window_ns"]
-    if not isinstance(bounds["start"], int) or not isinstance(bounds["end"], int):
+    reported_bounds = bounds["start"], bounds["end"]
+    if execution_bounds is not None:
+        if reported_bounds != (None, None) and reported_bounds != execution_bounds:
+            raise ValueError(f"{path}: execution and Collector bounds differ")
+        reported_bounds = execution_bounds
+    if not all(type(v) is int for v in reported_bounds):
         raise UnusableWindow("missing joint process bounds")
     columns = meta["columns"]
     for column in columns:
@@ -177,4 +182,4 @@ def observation(path, schema):
             samples.append(Sample(status["timestamp_monotonic_ns"], dt if dt is not None else math.nan,
                                   {name: number(record[name]) for name in names},
                                   dict(zip(names, status["indicators"], strict=True))))
-    return samples, (bounds["start"], bounds["end"])
+    return samples, reported_bounds

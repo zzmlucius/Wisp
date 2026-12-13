@@ -1,0 +1,329 @@
+{
+  "status": "ready",
+  "queue": "Finegraintest.py",
+  "machine": {
+    "uname": [
+      "Linux",
+      "localhost.localdomain",
+      "6.18.66-wisp618",
+      "#1 SMP Wed Dec  2 01:11:41 UTC 2026",
+      "x86_64",
+      "x86_64"
+    ],
+    "os_release": "NAME=\"openEuler\"\nVERSION=\"24.03 (LTS-SP3)\"\nID=\"openEuler\"\nVERSION_ID=\"24.03\"\nPRETTY_NAME=\"openEuler 24.03 (LTS-SP3)\"\nANSI_COLOR=\"0;31\"",
+    "cpuinfo": "processor\t: 0\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 197\nmodel name\t: Intel(R) Core(TM) Ultra 5 225H\nstepping\t: 2\nmicrocode\t: 0x11b\ncpu MHz\t\t: 3686.400\ncache size\t: 16384 KB\nphysical id\t: 0\nsiblings\t: 14\ncore id\t\t: 0\ncpu cores\t: 14\napicid\t\t: 0\ninitial apicid\t: 0\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 35\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni lam arat vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid bus_lock_detect movdiri movdir64b fsrm md_clear serialize flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid shadow_vmcs pml tsc_scaling usr_wait_pause\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs bhi ibpb_no_ret spectre_v2_user\nbogomips\t: 7372.80\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 42 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 1\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 197\nmodel name\t: Intel(R) Core(TM) Ultra 5 225H\nstepping\t: 2\nmicrocode\t: 0x11b\ncpu MHz\t\t: 3686.400\ncache size\t: 16384 KB\nphysical id\t: 0\nsiblings\t: 14\ncore id\t\t: 1\ncpu cores\t: 14\napicid\t\t: 1\ninitial apicid\t: 1\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 35\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni lam arat vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid bus_lock_detect movdiri movdir64b fsrm md_clear serialize flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid shadow_vmcs pml tsc_scaling usr_wait_pause\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs bhi ibpb_no_ret spectre_v2_user\nbogomips\t: 7372.80\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 42 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 2\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 197\nmodel name\t: Intel(R) Core(TM) Ultra 5 225H\nstepping\t: 2\nmicrocode\t: 0x11b\ncpu MHz\t\t: 3686.400\ncache size\t: 16384 KB\nphysical id\t: 0\nsiblings\t: 14\ncore id\t\t: 2\ncpu cores\t: 14\napicid\t\t: 2\ninitial apicid\t: 2\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 35\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni lam arat vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid bus_lock_detect movdiri movdir64b fsrm md_clear serialize flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid shadow_vmcs pml tsc_scaling usr_wait_pause\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs bhi ibpb_no_ret spectre_v2_user\nbogomips\t: 7372.80\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 42 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 3\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 197\nmodel name\t: Intel(R) Core(TM) Ultra 5 225H\nstepping\t: 2\nmicrocode\t: 0x11b\ncpu MHz\t\t: 3686.400\ncache size\t: 16384 KB\nphysical id\t: 0\nsiblings\t: 14\ncore id\t\t: 3\ncpu cores\t: 14\napicid\t\t: 3\ninitial apicid\t: 3\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 35\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni lam arat vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid bus_lock_detect movdiri movdir64b fsrm md_clear serialize flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid shadow_vmcs pml tsc_scaling usr_wait_pause\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs bhi ibpb_no_ret spectre_v2_user\nbogomips\t: 7372.80\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 42 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 4\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 197\nmodel name\t: Intel(R) Core(TM) Ultra 5 225H\nstepping\t: 2\nmicrocode\t: 0x11b\ncpu MHz\t\t: 3686.400\ncache size\t: 16384 KB\nphysical id\t: 0\nsiblings\t: 14\ncore id\t\t: 4\ncpu cores\t: 14\napicid\t\t: 4\ninitial apicid\t: 4\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 35\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni lam arat vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid bus_lock_detect movdiri movdir64b fsrm md_clear serialize flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid shadow_vmcs pml tsc_scaling usr_wait_pause\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs bhi ibpb_no_ret spectre_v2_user\nbogomips\t: 7372.80\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 42 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 5\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 197\nmodel name\t: Intel(R) Core(TM) Ultra 5 225H\nstepping\t: 2\nmicrocode\t: 0x11b\ncpu MHz\t\t: 3686.400\ncache size\t: 16384 KB\nphysical id\t: 0\nsiblings\t: 14\ncore id\t\t: 5\ncpu cores\t: 14\napicid\t\t: 5\ninitial apicid\t: 5\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 35\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni lam arat vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid bus_lock_detect movdiri movdir64b fsrm md_clear serialize flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid shadow_vmcs pml tsc_scaling usr_wait_pause\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs bhi ibpb_no_ret spectre_v2_user\nbogomips\t: 7372.80\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 42 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 6\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 197\nmodel name\t: Intel(R) Core(TM) Ultra 5 225H\nstepping\t: 2\nmicrocode\t: 0x11b\ncpu MHz\t\t: 3686.400\ncache size\t: 16384 KB\nphysical id\t: 0\nsiblings\t: 14\ncore id\t\t: 6\ncpu cores\t: 14\napicid\t\t: 6\ninitial apicid\t: 6\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 35\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni lam arat vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid bus_lock_detect movdiri movdir64b fsrm md_clear serialize flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid shadow_vmcs pml tsc_scaling usr_wait_pause\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs bhi ibpb_no_ret spectre_v2_user\nbogomips\t: 7372.80\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 42 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 7\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 197\nmodel name\t: Intel(R) Core(TM) Ultra 5 225H\nstepping\t: 2\nmicrocode\t: 0x11b\ncpu MHz\t\t: 3686.400\ncache size\t: 16384 KB\nphysical id\t: 0\nsiblings\t: 14\ncore id\t\t: 7\ncpu cores\t: 14\napicid\t\t: 7\ninitial apicid\t: 7\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 35\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni lam arat vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid bus_lock_detect movdiri movdir64b fsrm md_clear serialize flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid shadow_vmcs pml tsc_scaling usr_wait_pause\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs bhi ibpb_no_ret spectre_v2_user\nbogomips\t: 7372.80\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 42 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 8\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 197\nmodel name\t: Intel(R) Core(TM) Ultra 5 225H\nstepping\t: 2\nmicrocode\t: 0x11b\ncpu MHz\t\t: 3686.400\ncache size\t: 16384 KB\nphysical id\t: 0\nsiblings\t: 14\ncore id\t\t: 8\ncpu cores\t: 14\napicid\t\t: 8\ninitial apicid\t: 8\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 35\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni lam arat vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid bus_lock_detect movdiri movdir64b fsrm md_clear serialize flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid shadow_vmcs pml tsc_scaling usr_wait_pause\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs bhi ibpb_no_ret spectre_v2_user\nbogomips\t: 7372.80\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 42 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 9\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 197\nmodel name\t: Intel(R) Core(TM) Ultra 5 225H\nstepping\t: 2\nmicrocode\t: 0x11b\ncpu MHz\t\t: 3686.400\ncache size\t: 16384 KB\nphysical id\t: 0\nsiblings\t: 14\ncore id\t\t: 9\ncpu cores\t: 14\napicid\t\t: 9\ninitial apicid\t: 9\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 35\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni lam arat vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid bus_lock_detect movdiri movdir64b fsrm md_clear serialize flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid shadow_vmcs pml tsc_scaling usr_wait_pause\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs bhi ibpb_no_ret spectre_v2_user\nbogomips\t: 7372.80\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 42 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 10\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 197\nmodel name\t: Intel(R) Core(TM) Ultra 5 225H\nstepping\t: 2\nmicrocode\t: 0x11b\ncpu MHz\t\t: 3686.400\ncache size\t: 16384 KB\nphysical id\t: 0\nsiblings\t: 14\ncore id\t\t: 10\ncpu cores\t: 14\napicid\t\t: 10\ninitial apicid\t: 10\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 35\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni lam arat vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid bus_lock_detect movdiri movdir64b fsrm md_clear serialize flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid shadow_vmcs pml tsc_scaling usr_wait_pause\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs bhi ibpb_no_ret spectre_v2_user\nbogomips\t: 7372.80\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 42 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 11\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 197\nmodel name\t: Intel(R) Core(TM) Ultra 5 225H\nstepping\t: 2\nmicrocode\t: 0x11b\ncpu MHz\t\t: 3686.400\ncache size\t: 16384 KB\nphysical id\t: 0\nsiblings\t: 14\ncore id\t\t: 11\ncpu cores\t: 14\napicid\t\t: 11\ninitial apicid\t: 11\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 35\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni lam arat vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid bus_lock_detect movdiri movdir64b fsrm md_clear serialize flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid shadow_vmcs pml tsc_scaling usr_wait_pause\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs bhi ibpb_no_ret spectre_v2_user\nbogomips\t: 7372.80\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 42 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 12\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 197\nmodel name\t: Intel(R) Core(TM) Ultra 5 225H\nstepping\t: 2\nmicrocode\t: 0x11b\ncpu MHz\t\t: 3686.400\ncache size\t: 16384 KB\nphysical id\t: 0\nsiblings\t: 14\ncore id\t\t: 12\ncpu cores\t: 14\napicid\t\t: 12\ninitial apicid\t: 12\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 35\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni lam arat vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid bus_lock_detect movdiri movdir64b fsrm md_clear serialize flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid shadow_vmcs pml tsc_scaling usr_wait_pause\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs bhi ibpb_no_ret spectre_v2_user\nbogomips\t: 7372.80\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 42 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 13\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 197\nmodel name\t: Intel(R) Core(TM) Ultra 5 225H\nstepping\t: 2\nmicrocode\t: 0x11b\ncpu MHz\t\t: 3686.400\ncache size\t: 16384 KB\nphysical id\t: 0\nsiblings\t: 14\ncore id\t\t: 13\ncpu cores\t: 14\napicid\t\t: 13\ninitial apicid\t: 13\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 35\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq vmx ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves avx_vnni lam arat vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid bus_lock_detect movdiri movdir64b fsrm md_clear serialize flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid shadow_vmcs pml tsc_scaling usr_wait_pause\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs bhi ibpb_no_ret spectre_v2_user\nbogomips\t: 7372.80\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 42 bits physical, 48 bits virtual\npower management:",
+    "meminfo": "MemTotal:       16114072 kB\nMemFree:        15734080 kB\nMemAvailable:   15664388 kB\nBuffers:           11376 kB\nCached:           174904 kB\nSwapCached:            0 kB\nActive:            80740 kB\nInactive:         142000 kB\nActive(anon):        648 kB\nInactive(anon):    44568 kB\nActive(file):      80092 kB\nInactive(file):    97432 kB\nUnevictable:           0 kB\nMlocked:               0 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\nZswap:                 0 kB\nZswapped:              0 kB\nDirty:                80 kB\nWriteback:             0 kB\nAnonPages:         36100 kB\nMapped:            48504 kB\nShmem:              8752 kB\nKReclaimable:      11904 kB\nSlab:              52028 kB\nSReclaimable:      11904 kB\nSUnreclaim:        40124 kB\nKernelStack:        3856 kB\nPageTables:         2376 kB\nSecPageTables:         0 kB\nNFS_Unstable:          0 kB\nBounce:                0 kB\nWritebackTmp:          0 kB\nCommitLimit:     8057036 kB\nCommitted_AS:     184860 kB\nVmallocTotal:   34359738367 kB\nVmallocUsed:       19072 kB\nVmallocChunk:          0 kB\nPercpu:             6080 kB\nHardwareCorrupted:     0 kB\nAnonHugePages:         0 kB\nShmemHugePages:        0 kB\nShmemPmdMapped:        0 kB\nFileHugePages:     22528 kB\nFilePmdMapped:      8192 kB\nCmaTotal:              0 kB\nCmaFree:               0 kB\nUnaccepted:            0 kB\nBalloon:               0 kB\nHugePages_Total:       0\nHugePages_Free:        0\nHugePages_Rsvd:        0\nHugePages_Surp:        0\nHugepagesize:       2048 kB\nHugetlb:               0 kB\nDirectMap4k:      106368 kB\nDirectMap2M:     3039232 kB\nDirectMap1G:    15728640 kB",
+    "available_cpus": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+    ],
+    "uid": 1000,
+    "python": "3.11.6",
+    "power": {
+      "platform_profile": null,
+      "desktop_profile": null,
+      "desktop_profile_source": null
+    }
+  },
+  "native_commands": {
+    "14-14-1125-unknown": {
+      "front": [
+        "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+        "-m",
+        "1",
+        "-t",
+        "14",
+        "-r",
+        "30",
+        "-F",
+        "256",
+        "-n",
+        "5",
+        "-s",
+        "100",
+        "-w",
+        "0",
+        "-z",
+        "0",
+        "-i",
+        "31",
+        "-R",
+        "1125",
+        "-j",
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261209T155137.755612Z-1231-rps125-group-18/results/BATCH/run-NNN/POLICY/front-native.json"
+      ],
+      "back": [
+        "/usr/bin/sysbench",
+        "cpu",
+        "--threads=14",
+        "--cpu-max-prime=20000",
+        "--time=30",
+        "--events=0",
+        "--rate=0",
+        "--report-interval=1",
+        "run"
+      ]
+    },
+    "14-14-1375-unknown": {
+      "front": [
+        "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+        "-m",
+        "1",
+        "-t",
+        "14",
+        "-r",
+        "30",
+        "-F",
+        "256",
+        "-n",
+        "5",
+        "-s",
+        "100",
+        "-w",
+        "0",
+        "-z",
+        "0",
+        "-i",
+        "31",
+        "-R",
+        "1375",
+        "-j",
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261209T155137.755612Z-1231-rps125-group-18/results/BATCH/run-NNN/POLICY/front-native.json"
+      ],
+      "back": [
+        "/usr/bin/sysbench",
+        "cpu",
+        "--threads=14",
+        "--cpu-max-prime=20000",
+        "--time=30",
+        "--events=0",
+        "--rate=0",
+        "--report-interval=1",
+        "run"
+      ]
+    },
+    "14-14-1625-unknown": {
+      "front": [
+        "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+        "-m",
+        "1",
+        "-t",
+        "14",
+        "-r",
+        "30",
+        "-F",
+        "256",
+        "-n",
+        "5",
+        "-s",
+        "100",
+        "-w",
+        "0",
+        "-z",
+        "0",
+        "-i",
+        "31",
+        "-R",
+        "1625",
+        "-j",
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261209T155137.755612Z-1231-rps125-group-18/results/BATCH/run-NNN/POLICY/front-native.json"
+      ],
+      "back": [
+        "/usr/bin/sysbench",
+        "cpu",
+        "--threads=14",
+        "--cpu-max-prime=20000",
+        "--time=30",
+        "--events=0",
+        "--rate=0",
+        "--report-interval=1",
+        "run"
+      ]
+    },
+    "14-14-1875-unknown": {
+      "front": [
+        "/opt/Wisp/Bench/Schbench/bench/build/schbench",
+        "-m",
+        "1",
+        "-t",
+        "14",
+        "-r",
+        "30",
+        "-F",
+        "256",
+        "-n",
+        "5",
+        "-s",
+        "100",
+        "-w",
+        "0",
+        "-z",
+        "0",
+        "-i",
+        "31",
+        "-R",
+        "1875",
+        "-j",
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261209T155137.755612Z-1231-rps125-group-18/results/BATCH/run-NNN/POLICY/front-native.json"
+      ],
+      "back": [
+        "/usr/bin/sysbench",
+        "cpu",
+        "--threads=14",
+        "--cpu-max-prime=20000",
+        "--time=30",
+        "--events=0",
+        "--rate=0",
+        "--report-interval=1",
+        "run"
+      ]
+    }
+  },
+  "rounds_per_scheduler": 3,
+  "batch_count": 4,
+  "attempt_count": 48,
+  "cooldown_s": 30,
+  "batch_rest_s": 45,
+  "minimum_time_s": 3015,
+  "frozen_files": {
+    "/opt/Wisp/Tests/finegrain_queue.py": "b0517f4273ee427428a8315f573acf985b5cf13494565ddbbbc1f37858460399",
+    "/opt/Wisp/Tests/Finegraintest.py": "84615690e0148ebd63e6bdd59b317c4af9835e24f33c07d323c2333b2944b080",
+    "/opt/Wisp/Bench/Mixbench/mixtest.json": "9dd94b2710a3507bc58d27df3af39b9487679c7978086b8348a309eddd98a053",
+    "/opt/Wisp/Agent/Collector/bench/build/libbpf/wisp-collector": "7f6b2e98b89543b67c1a2bd6fcb71b73e7fc4bf05e32306401faa9e61f256bf7",
+    "/opt/Wisp/Agent/Collector/bench/build/scheduler.bpf.o": "938f7d810dc571498816e5654cbdc090f5d97d46111c94ab40f52efe1cb765fd",
+    "/opt/Wisp/Bench/Compile/compilebench_runner/scheduler_worker.py": "1f9aae6ea07029a2a5708e6576fe0df48a6104de325db060021add66caa2fcfe",
+    "/opt/Wisp/Bench/Compile/compilebench_runner/workload.py": "fa85d48b036a9f17990d113caad9df75d4fd078befb100a0a793c1b448a30251",
+    "/opt/Wisp/Bench/Compile/compilebench_runner/system.py": "f6ff02f49a4abeb8695152f6b3854468091a648287d7bf279b8c1a4f4c9e3731",
+    "/opt/Wisp/Bench/Compile/compilebench_runner/preflight.py": "01cb779050deda4c23053ea06f749611d8b7b3dbd2d9347bc9f3706907fdef21",
+    "/opt/Wisp/Bench/Compile/compilebench_runner/cleanup.py": "d595a1b84edfc06bccce5387a9873874f77ba7c424756aaccfcb61de02b33ed1",
+    "/opt/Wisp/Bench/Compile/compilebench_runner/policy.py": "88ac7c7921dba979dd71f96d286c0d0ea8e1e0be968a0473376090d53c7d4050",
+    "/opt/Wisp/Bench/Compile/compilebench_runner/control.py": "e5f8b27b9b273573426476ef3484d11528c5050d4e178b956347c6154e00b069",
+    "/opt/Wisp/Bench/Compile/compilebench_runner/__init__.py": "a74d10dec6603f56f4050c94ef6432ee3a15bc4d5c195d4e07b602de14b4b0f7",
+    "/opt/Wisp/Bench/Compile/compilebench_runner/cli.py": "0a58c6230518196ce2cdf42ad22eb15065c387bfd74a8ed90bbdcc1095829d2e",
+    "/opt/Wisp/Bench/Compile/compilebench_runner/interrupts.py": "f7803bce6206f56f789f0d43814084e376220f714de613a96392a6f74e429568",
+    "/opt/Wisp/Bench/Compile/compilebench_runner/metrics.py": "225605b2933fad4cfab1b1501db8ccf964a226fd409bed5ef0071a87030e0b63",
+    "/opt/Wisp/Bench/Schbench/schbench_runner/cleanup.py": "1736abd4dd2f8a28641e51a3ac85dd6dcdc0aa7710b1e48036789c5ecfeab362",
+    "/opt/Wisp/Bench/Schbench/schbench_runner/__init__.py": "36d4eedb448232488519f3ea44f58b1a387f78f76590267e6cc8f8bb6efc43aa",
+    "/opt/Wisp/Bench/Schbench/schbench_runner/cli.py": "18c02b567d8441de321e157dae1c590774095a81f2c68726814b84f067f42f4a",
+    "/opt/Wisp/Bench/Schbench/schbench_runner/results.py": "945cd539e420e48a23473e0f9ba060c53402a304bae83850a7985f6f1990f083",
+    "/opt/Wisp/Bench/Mixbench/mixbench_runner/cleanup.py": "e9a4d8c29f9747ef57659577ec926cbedb658d7d9ca32a9fbef1c261b917f1cc",
+    "/opt/Wisp/Bench/Mixbench/mixbench_runner/configuration.py": "7b249448ba1c6a23f332c9aec2b21ccbef53f3dafb4504f0e61b4b3b43b7d236",
+    "/opt/Wisp/Bench/Mixbench/mixbench_runner/__init__.py": "79b6ac23e9f68d25f596472b47a412df329b27abc72125ea52cff0b2cebdc18e",
+    "/opt/Wisp/Bench/Mixbench/mixbench_runner/cli.py": "0d1be50c6d9dd7819ea6e965add00ab95583921b505ac7a70aa17322fd2dc893",
+    "/opt/Wisp/Bench/Mixbench/mixbench_runner/worker.py": "9dad207de603ad091f47f99cef7e07c2d6e8ca43d8baf50452d47ac8818f4f32",
+    "/opt/Wisp/Bench/Mixbench/mixbench_runner/results.py": "3bdd8b3bbf3111d708e88230db59e1ff629daa567b7bea820b24ed8812997d34",
+    "/opt/Wisp/Bench/Mixbench/mixbench_runner/collector.py": "13b6f86c98e793e3c3ded92cecafccf0b6ccafd2f622285bd533172a70499fe1",
+    "/opt/Wisp/Bench/Mixbench/mixbench_runner/observation.py": "1021c0c9d7195ad94a32710a47229868b411cf7b7f818a2cb59beb9fb98fd947",
+    "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261209T155137.755612Z-1231-rps125-group-18/inputs/14-14-1125-unknown.json": "1e297f175a5930ea3dcd83d49c9aaf0d8ff84c3d61bc9bae259bb1b9a5ce6b0a",
+    "/opt/Wisp/Bench/Schbench/bench/build/schbench": "5f378cab3d6a6b7d6c79398bca81128979852b34eb527411c73dcd1d1cd1f132",
+    "/usr/bin/sysbench": "cd8d39e26017090a19f211aaa5128e00ec7066a5782edb5ff88419706ec14072",
+    "/opt/Wisp/Bench/Schbench/bench/build/provenance.json": "7b5b42d69f0434deb604ff1ad6c8e9e83814d3ff7d7172fd18b488f60effad9e",
+    "/usr/local/bin/scx_lavd": "49889c8925ce3373fc50c3560feddb72d61e858004408e205d3190d0dd61ddb6",
+    "/usr/local/bin/scx_bpfland": "a6db9743fa48b541d105ec56938fc2f6d75cf8f344ae7ea5992430db98b2de37",
+    "/usr/local/bin/scx_rusty": "afc958f880588a4f13b213ca97dd43b814332b90048f28199623d17ae8c0cfd7",
+    "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261209T155137.755612Z-1231-rps125-group-18/inputs/14-14-1375-unknown.json": "6606293d51907091d5df5ee1ca03b6d287402e3d17c76544849c53f789cd5cb9",
+    "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261209T155137.755612Z-1231-rps125-group-18/inputs/14-14-1625-unknown.json": "b18fa8f29ae75dfad73abc58484e1e4401db684fb3618b13259a6259a72c935c",
+    "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261209T155137.755612Z-1231-rps125-group-18/inputs/14-14-1875-unknown.json": "c8887b2be122a6884231a8b994bc3621f5ae7373fdddfaa3b38eb503471b8367"
+  },
+  "free_bytes": 24799375360,
+  "sensor": null,
+  "temperature_c": null,
+  "cgroup": {
+    "status": "available",
+    "notes": {}
+  },
+  "inhibition": {
+    "status": "held",
+    "gnome_flags": 0,
+    "logind_what": "sleep:idle",
+    "headless": true,
+    "scope": "entire queue, including cooldown and authentication"
+  },
+  "collector": {
+    "schema_version": 1,
+    "probes": {
+      "scheduler": "load_failed: Operation not permitted",
+      "runqueue": "unverified"
+    },
+    "diagnostics": "collector-preflight",
+    "files": [
+      "/opt/Wisp/Agent/Collector/bench/build/libbpf/wisp-collector",
+      "/opt/Wisp/Agent/Collector/bench/build/scheduler.bpf.o"
+    ],
+    "authorized_probes": {
+      "scheduler": "attached",
+      "runqueue": "unverified"
+    }
+  },
+  "matrix": {
+    "front_workers": [
+      14
+    ],
+    "back_threads": [
+      14
+    ],
+    "rps": [
+      1125,
+      1375,
+      1625,
+      1875
+    ],
+    "policies": [
+      "default",
+      "scx_lavd",
+      "scx_bpfland",
+      "scx_rusty"
+    ],
+    "front_runtime_s": 30,
+    "back_runtime_s": 30
+  },
+  "partition": {
+    "version": 1,
+    "group": 18,
+    "total_groups": 18,
+    "part": null,
+    "groups": [
+      18
+    ],
+    "case": "mixed",
+    "rps_step": 125,
+    "settings_path": "/opt/Wisp/Bench/Mixbench/mixtest.json",
+    "rounds_per_batch": 3,
+    "configurations": [
+      {
+        "front_workers": 14,
+        "back_threads": 14,
+        "rps": 1125
+      },
+      {
+        "front_workers": 14,
+        "back_threads": 14,
+        "rps": 1375
+      },
+      {
+        "front_workers": 14,
+        "back_threads": 14,
+        "rps": 1625
+      },
+      {
+        "front_workers": 14,
+        "back_threads": 14,
+        "rps": 1875
+      }
+    ],
+    "attempt_count": 48
+  },
+  "planned_time_s": 3255
+}

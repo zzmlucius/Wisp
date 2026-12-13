@@ -1,0 +1,133 @@
+[2m2026-12-11T00:38:56.616084Z[0m [32m INFO[0m ThreadId(01) [2mscx_lavd[0m[2m:[0m [2mscheds/rust/scx_lavd/src/main.rs[0m[2m:[0m[2m396:[0m Autopilot mode is enabled.
+[2m2026-12-11T00:38:56.631245Z[0m [32m INFO[0m ThreadId(01) [2mscx_lavd[0m[2m:[0m [2mscheds/rust/scx_lavd/src/main.rs[0m[2m:[0m[2m446:[0m Completion-time migration is disabled on a homogeneous machine.
+[2m2026-12-11T00:38:56.631432Z[0m [32m INFO[0m ThreadId(01) [2mscx_lavd[0m[2m:[0m [2mscheds/rust/scx_lavd/src/main.rs[0m[2m:[0m[2m462:[0m Energy model won't be used for CPU preference order.
+[2m2026-12-11T00:38:56.631440Z[0m [32m INFO[0m ThreadId(01) [2mscx_lavd[0m[2m:[0m [2mscheds/rust/scx_lavd/src/main.rs[0m[2m:[0m[2m475:[0m Pinned task slice mode is enabled (5000 us). Pinned tasks will use per-CPU DSQs.
+[2m2026-12-11T00:38:56.631445Z[0m [32m INFO[0m ThreadId(01) [2mscx_lavd[0m[2m:[0m [2mscheds/rust/scx_lavd/src/main.rs[0m[2m:[0m[2m1242:[0m Opts {
+    verbose: 0,
+    autopilot: true,
+    autopower: false,
+    performance: false,
+    powersave: false,
+    balanced: false,
+    slice_max_us: 5000,
+    slice_min_us: 500,
+    lat_load_target_pct: 100,
+    mig_delta_pct: 0,
+    warm_cpu_us: 0,
+    lb_low_util_pct: 25,
+    lb_local_dsq_util_pct: 10,
+    xmig_min_gain_us: 0,
+    pinned_slice_us: Some(
+        5000,
+    ),
+    preempt_shift: 6,
+    cpu_pref_order: "",
+    no_use_em: true,
+    no_futex_boost: false,
+    no_fast_lb: false,
+    no_force_steal_limit: false,
+    no_ovrflw_extend: false,
+    no_preemption: false,
+    no_wake_sync: false,
+    no_slice_boost: false,
+    per_cpu_dsq: false,
+    enable_cpu_bw: false,
+    cpu_bw_max_cgroups: 2048,
+    cpu_bw_max_tree_height: 32,
+    partial: false,
+    no_core_compaction: false,
+    no_freq_scaling: false,
+    stats: None,
+    monitor: None,
+    monitor_sched_samples: None,
+    log_level: "info",
+    exit_dump_len: 262144,
+    version: false,
+    run_id: None,
+    help_stats: false,
+    libbpf: LibbpfOpts {
+        relaxed_maps: None,
+        pin_root_path: None,
+        kconfig: None,
+        btf_custom_path: None,
+        bpf_token_path: None,
+    },
+    topology: None,
+}
+[2m2026-12-11T00:38:56.656218Z[0m [32m INFO[0m ThreadId(01) [2mscx_utils::compat[0m[2m:[0m [2mrust/scx_utils/src/compat.rs[0m[2m:[0m[2m572:[0m kernel features: arena_fetch_bitops=no prog_stream_fds=no
+[2m2026-12-11T00:38:56.755005Z[0m [32m INFO[0m ThreadId(01) [2mscx_lavd[0m[2m:[0m [2mscheds/rust/scx_lavd/src/main.rs[0m[2m:[0m[2m708:[0m capacity bound:  1024 (7.1428576%)
+  primary CPUs:  [0]
+  overflow CPUs: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+[2m2026-12-11T00:38:56.755049Z[0m [32m INFO[0m ThreadId(01) [2mscx_lavd[0m[2m:[0m [2mscheds/rust/scx_lavd/src/main.rs[0m[2m:[0m[2m708:[0m capacity bound:  14336 (100%)
+  primary CPUs:  [0]
+  overflow CPUs: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+[2m2026-12-11T00:38:56.758059Z[0m [32m INFO[0m ThreadId(01) [2mscx_utils::cgroup[0m[2m:[0m [2mrust/scx_utils/src/cgroup.rs[0m[2m:[0m[2m187:[0m cgroup_bw: cpu.max status: RESERVED (contexts pre-reserved at cgroup_init)
+[2m2026-12-11T00:38:56.807150Z[0m [32m INFO[0m ThreadId(01) [2mscx_utils::libbpf_logger[0m[2m:[0m [2mrust/scx_utils/src/libbpf_logger.rs[0m[2m:[0m[2m11:[0m libbpf: struct_ops lavd_ops: member sub_attach not found in kernel, skipping it as it's set to zero
+
+[2m2026-12-11T00:38:56.807187Z[0m [32m INFO[0m ThreadId(01) [2mscx_utils::libbpf_logger[0m[2m:[0m [2mrust/scx_utils/src/libbpf_logger.rs[0m[2m:[0m[2m11:[0m libbpf: struct_ops lavd_ops: member sub_detach not found in kernel, skipping it as it's set to zero
+
+[2m2026-12-11T00:38:56.807190Z[0m [32m INFO[0m ThreadId(01) [2mscx_utils::libbpf_logger[0m[2m:[0m [2mrust/scx_utils/src/libbpf_logger.rs[0m[2m:[0m[2m11:[0m libbpf: struct_ops lavd_ops: member sub_caps_updated not found in kernel, skipping it as it's set to zero
+
+[2m2026-12-11T00:38:56.807191Z[0m [32m INFO[0m ThreadId(01) [2mscx_utils::libbpf_logger[0m[2m:[0m [2mrust/scx_utils/src/libbpf_logger.rs[0m[2m:[0m[2m11:[0m libbpf: struct_ops lavd_ops: member sub_ecaps_updated not found in kernel, skipping it as it's set to zero
+
+[2m2026-12-11T00:38:56.807204Z[0m [32m INFO[0m ThreadId(01) [2mscx_utils::libbpf_logger[0m[2m:[0m [2mrust/scx_utils/src/libbpf_logger.rs[0m[2m:[0m[2m11:[0m libbpf: struct_ops lavd_ops: member sub_cid_sched_updated not found in kernel, skipping it as it's set to zero
+
+[2m2026-12-11T00:38:56.807206Z[0m [32m INFO[0m ThreadId(01) [2mscx_utils::libbpf_logger[0m[2m:[0m [2mrust/scx_utils/src/libbpf_logger.rs[0m[2m:[0m[2m11:[0m libbpf: struct_ops lavd_ops: member sub_child_ecaps_updated not found in kernel, skipping it as it's set to zero
+
+[2m2026-12-11T00:38:56.807209Z[0m [32m INFO[0m ThreadId(01) [2mscx_utils::libbpf_logger[0m[2m:[0m [2mrust/scx_utils/src/libbpf_logger.rs[0m[2m:[0m[2m11:[0m libbpf: struct_ops lavd_ops: member init_cids not found in kernel, skipping it as it's set to zero
+
+[2m2026-12-11T00:38:56.807215Z[0m [32m INFO[0m ThreadId(01) [2mscx_utils::libbpf_logger[0m[2m:[0m [2mrust/scx_utils/src/libbpf_logger.rs[0m[2m:[0m[2m11:[0m libbpf: struct_ops lavd_ops: member cid_shard_size not found in kernel, skipping it as it's set to zero
+
+[2m2026-12-11T00:38:56.807217Z[0m [32m INFO[0m ThreadId(01) [2mscx_utils::libbpf_logger[0m[2m:[0m [2mrust/scx_utils/src/libbpf_logger.rs[0m[2m:[0m[2m11:[0m libbpf: struct_ops lavd_ops: member rescue_bandwidth_ppt not found in kernel, skipping it as it's set to zero
+
+[2m2026-12-11T00:38:56.807218Z[0m [32m INFO[0m ThreadId(01) [2mscx_utils::libbpf_logger[0m[2m:[0m [2mrust/scx_utils/src/libbpf_logger.rs[0m[2m:[0m[2m11:[0m libbpf: struct_ops lavd_ops: member rescue_quantum_us not found in kernel, skipping it as it's set to zero
+
+[2m2026-12-11T00:38:56.807220Z[0m [32m INFO[0m ThreadId(01) [2mscx_utils::libbpf_logger[0m[2m:[0m [2mrust/scx_utils/src/libbpf_logger.rs[0m[2m:[0m[2m11:[0m libbpf: struct_ops lavd_ops: member sub_cgroup_id not found in kernel, skipping it as it's set to zero
+
+[2m2026-12-11T00:38:59.007604Z[0m [33m WARN[0m ThreadId(01) [2mscx_utils::libbpf_logger[0m[2m:[0m [2mrust/scx_utils/src/libbpf_logger.rs[0m[2m:[0m[2m12:[0m libbpf: map 'lavd_ops': BPF map skeleton link is uninitialized
+
+[2m2026-12-11T00:38:59.021126Z[0m [32m INFO[0m ThreadId(01) [2mscx_lavd[0m[2m:[0m [2mscheds/rust/scx_lavd/src/main.rs[0m[2m:[0m[2m1275:[0m scx_lavd scheduler is initialized (build ID: 1.1.4 x86_64-unknown-linux-gnu)
+[2m2026-12-11T00:38:59.021161Z[0m [32m INFO[0m ThreadId(01) [2mscx_lavd[0m[2m:[0m [2mscheds/rust/scx_lavd/src/main.rs[0m[2m:[0m[2m1279:[0m scx_lavd scheduler starts running.
+EXIT: unregistered from user space
+[2m2026-12-11T00:39:05.044893Z[0m [32m INFO[0m ThreadId(01) [2mscx_lavd[0m[2m:[0m [2mscheds/rust/scx_lavd/src/main.rs[0m[2m:[0m[2m1159:[0m Unregister scx_lavd scheduler
+00:39:05 [0m[34m[INFO] [0mNUMA nodes: 1
+00:39:05 [0m[34m[INFO] [0mDisabling NUMA optimizations
+00:39:05 [0m[34m[INFO] [0mscx_bpfland 1.1.4 x86_64-unknown-linux-gnu SMT off
+00:39:05 [0m[34m[INFO] [0mscheduler options: /usr/local/bin/scx_bpfland --primary-domain all
+00:39:05 [0m[34m[INFO] [0mkernel features: arena_fetch_bitops=no prog_stream_fds=no
+00:39:05 [0m[34m[INFO] [0mscheduler flags: 0x36
+00:39:05 [0m[34m[INFO] [0mprimary CPU domain = 0x3fff
+00:39:05 [0m[34m[INFO] [0mcpufreq performance level: max
+EXIT: unregistered from user space
+00:39:11 [0m[34m[INFO] [0mUnregister scx_bpfland scheduler
+00:39:11 [0m[34m[INFO] [0mRunning scx_rusty (build ID: 1.1.4 x86_64-unknown-linux-gnu)
+00:39:11 [0m[34m[INFO] [0mkernel features: arena_fetch_bitops=no prog_stream_fds=no
+00:39:11 [0m[34m[INFO] [0mNODE[00] mask= 3fff
+00:39:11 [0m[34m[INFO] [0m DOM[00] mask= 3fff
+00:39:11 [0m[34m[INFO] [0mlibbpf: struct_ops rusty: member sub_attach not found in kernel, skipping it as it's set to zero
+
+00:39:11 [0m[34m[INFO] [0mlibbpf: struct_ops rusty: member sub_detach not found in kernel, skipping it as it's set to zero
+
+00:39:11 [0m[34m[INFO] [0mlibbpf: struct_ops rusty: member sub_caps_updated not found in kernel, skipping it as it's set to zero
+
+00:39:11 [0m[34m[INFO] [0mlibbpf: struct_ops rusty: member sub_ecaps_updated not found in kernel, skipping it as it's set to zero
+
+00:39:11 [0m[34m[INFO] [0mlibbpf: struct_ops rusty: member sub_cid_sched_updated not found in kernel, skipping it as it's set to zero
+
+00:39:11 [0m[34m[INFO] [0mlibbpf: struct_ops rusty: member sub_child_ecaps_updated not found in kernel, skipping it as it's set to zero
+
+00:39:11 [0m[34m[INFO] [0mlibbpf: struct_ops rusty: member init_cids not found in kernel, skipping it as it's set to zero
+
+00:39:11 [0m[34m[INFO] [0mlibbpf: struct_ops rusty: member cid_shard_size not found in kernel, skipping it as it's set to zero
+
+00:39:11 [0m[34m[INFO] [0mlibbpf: struct_ops rusty: member rescue_bandwidth_ppt not found in kernel, skipping it as it's set to zero
+
+00:39:11 [0m[34m[INFO] [0mlibbpf: struct_ops rusty: member rescue_quantum_us not found in kernel, skipping it as it's set to zero
+
+00:39:11 [0m[34m[INFO] [0mlibbpf: struct_ops rusty: member sub_cgroup_id not found in kernel, skipping it as it's set to zero
+
+00:39:11 [0m[33m[WARN] [0mlibbpf: map 'rusty': BPF map skeleton link is uninitialized
+
+00:39:11 [0m[34m[INFO] [0mRusty scheduler started! Run `scx_rusty --monitor` for metrics.
+EXIT: unregistered from user space
+00:39:16 [0m[34m[INFO] [0mUnregister scx_rusty scheduler

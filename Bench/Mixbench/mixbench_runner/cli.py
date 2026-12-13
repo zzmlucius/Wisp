@@ -257,7 +257,7 @@ def run_attempt(cfg, directory, snapshot, sensor, scheduler, initial, policy, ru
     return row, cancelled, fatal, details, str(attempt.relative_to(directory))
 
 
-def experiment(cfg, interrupts=None, rounds=None, seed=None, *, on_round_complete=None):
+def experiment(cfg, interrupts=None, rounds=None, seed=None, *, on_round_start=None, on_round_complete=None):
     interrupts = interrupts or Interrupts()
     observer = Scheduler()
     initial = observer.initial()
@@ -315,6 +315,9 @@ def experiment(cfg, interrupts=None, rounds=None, seed=None, *, on_round_complet
                 metadata.update(scheduler_commands=specs, scheduler_controller=scheduler.info)
             write_json(directory / "metadata.json", metadata)
             for run, order in enumerate(orders, 1):
+                interrupts.check()
+                if on_round_start is not None:
+                    on_round_start(run, len(orders))
                 for policy in order:
                     row, stopped, issue, details, relative = run_attempt(cfg, directory, snapshot, sensor,
                         scheduler, initial, policy, run, rounds is not None, interrupts)

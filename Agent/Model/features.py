@@ -93,7 +93,7 @@ def validate_schema(schema):
         raise ValueError("Invalid feature_schema.json")
 
 
-def window_vector(policy, samples, schema, *, bounds=None, first=False):
+def window_vector(policy, samples, schema, *, bounds=None, first=False, skip_unusable=False):
     """Return one vector and its actual bounds; caller limits samples to one policy period."""
     if policy not in POLICIES:
         raise UnusableWindow(f"unknown current policy: {policy}")
@@ -105,6 +105,7 @@ def window_vector(policy, samples, schema, *, bounds=None, first=False):
     offsets = range(len(samples) - count + 1)
     names = schema["feature_names"][:-len(POLICIES)]
     lower, upper = bounds if bounds is not None else (0, math.inf)
+    last_error = None
     for offset in offsets if first else reversed(offsets):
         chunk = samples[offset:offset + count]
         if any(not window["min_gap_s"] <= row.dt_s <= window["max_gap_s"] for row in chunk):
@@ -121,20 +122,29 @@ def window_vector(policy, samples, schema, *, bounds=None, first=False):
                     left, right = min(left, start), max(right, end)
         if not lower <= left < right <= upper:
             continue
-        vector = []
-        for name in names:
-            values = []
-            for row in chunk:
-                status, start, end = row.windows.get(name, ("unavailable", 0, 0))
-                value = row.values.get(name)
-                if (status != "ok" or not 0 < start <= end or not isinstance(value, (int, float))
-                        or not math.isfinite(value)):
-                    raise UnusableWindow(f"unusable metric: {name} ({status})")
-                values.append(value)
-            if schema["metrics"][name]["aggregation"] == "dt_weighted_mean":
-                value = sum(v * row.dt_s for v, row in zip(values, chunk)) / sum(row.dt_s for row in chunk)
-            else:
-                value = mean(values)
-            vector.append(value)
-        return [*vector, *(int(policy == other) for other in POLICIES)], (left, right)
+        if skip_unusable and not 3.5 <= sum(row.dt_s for row in chunk) <= 6.5:
+            continue
+        try:
+            vector = []
+            for name in names:
+                values = []
+                for row in chunk:
+                    status, start, end = row.windows.get(name, ("unavailable", 0, 0))
+                    value = row.values.get(name)
+                    if (status != "ok" or not 0 < start <= end or not isinstance(value, (int, float))
+                            or not math.isfinite(value)):
+                        raise UnusableWindow(f"unusable metric: {name} ({status})")
+                    values.append(value)
+                if schema["metrics"][name]["aggregation"] == "dt_weighted_mean":
+                    value = sum(v * row.dt_s for v, row in zip(values, chunk)) / sum(row.dt_s for row in chunk)
+                else:
+                    value = mean(values)
+                vector.append(value)
+            return [*vector, *(int(policy == other) for other in POLICIES)], (left, right)
+        except UnusableWindow as exc:
+            if not skip_unusable:
+                raise
+            last_error = exc
+    if last_error is not None:
+        raise last_error
     raise UnusableWindow("no continuous five-sample window within observation bounds")

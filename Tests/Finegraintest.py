@@ -36,6 +36,7 @@ from schbench_runner.cli import effective
 
 THREADS = (4, 8, 14)
 RPS_VALUES = tuple(range(250, 2001, 250))
+FINE_RPS_VALUES = tuple(range(125, 2001, 125))
 RUNTIME_S = 30
 COOLDOWN_S = 30
 BATCH_REST_S = 45
@@ -43,24 +44,30 @@ BATCHES_PER_GROUP = 4
 CONFIGURATIONS = tuple(product(THREADS, THREADS, RPS_VALUES))
 GROUPS = tuple(CONFIGURATIONS[i:i + BATCHES_PER_GROUP]
                for i in range(0, len(CONFIGURATIONS), BATCHES_PER_GROUP))
+PART_GROUPS = (tuple(range(1, len(GROUPS) + 1, 2)),
+               tuple(range(2, len(GROUPS) + 1, 2)))
 PREFIX = 'finegrain-workload'
 ENTRYPOINT = Path(__file__).resolve()
 SETTINGS = BENCH / 'Mixbench/mixtest.json'
 BPF_OBJECT = collector.SOURCE / 'bench/build/scheduler.bpf.o'
 
 
-def print_groups():
-    attempts = BATCHES_PER_GROUP * queue.ROUNDS_PER_BATCH * len(POLICIES)
-    seconds = attempts * (RUNTIME_S + COOLDOWN_S) + (BATCHES_PER_GROUP - 1) * BATCH_REST_S
-    print(f'{len(GROUPS)} 组，每组 {attempts} 次；负载和冷却约 {seconds / 60:.2f} 分钟，另加预检和切换。')
-    for number, configurations in enumerate(GROUPS, 1):
+def print_groups(groups):
+    batches = len(groups[0])
+    attempts = batches * queue.ROUNDS_PER_BATCH * len(POLICIES)
+    seconds = attempts * (RUNTIME_S + COOLDOWN_S) + (batches - 1) * BATCH_REST_S
+    print(f'{len(groups)} 组，每组 {attempts} 次；负载和冷却约 {seconds / 60:.2f} 分钟，另加预检和切换。')
+    for number, configurations in enumerate(groups, 1):
         front, back, _ = configurations[0]
         rates = ','.join(str(rps) for _, _, rps in configurations)
         print(f'{number:02d}  前台 {front} / 后台 {back} / RPS {rates}')
+    for part, group_numbers in enumerate(PART_GROUPS, 1):
+        groups = ', '.join(map(str, group_numbers))
+        print(f'第 {part} 批（--part {part}）包含组 {groups}，共 {len(group_numbers) * attempts} 次。')
 
 
-def prepare_jobs(directory, power, *, configurations=CONFIGURATIONS, settings_path=SETTINGS):
-    base = load_config(settings_path)
+def prepare_jobs(directory, power, *, configurations=CONFIGURATIONS, settings_path=SETTINGS, case='mixed'):
+    base = load_config(settings_path, case=case)
     base['collector'] = {**base.get('collector', {}), 'bpf_object': str(BPF_OBJECT),
                          'runqueue_verified': False}
     native_collect = {**collector.prepare(base), 'prefix': PREFIX, 'authorized': True}
@@ -74,13 +81,15 @@ def prepare_jobs(directory, power, *, configurations=CONFIGURATIONS, settings_pa
     (directory / 'logs').mkdir()
     jobs = []
     for front, back, rps in configurations:
-        settings['front']['worker_threads'] = front
-        settings['back']['threads'] = back
+        if front is not None:
+            settings['front']['worker_threads'] = front
+        if back is not None:
+            settings['back']['threads'] = back
         settings['rps'] = rps
         name = result_directory_name(settings, power, '').rstrip('_')
         path = inputs / (name + '.json')
         queue.write_status(path, settings)
-        cfg = load_config(path)
+        cfg = load_config(path, case=case)
         cfg.update(_collector=native_collect, _collector_required=True)
         jobs.append({'name': name, 'config_file': str(path), 'config': cfg,
                      'command': queue.commands(cfg, directory / 'results' / name / 'run-NNN' / 'POLICY')})
@@ -175,10 +184,20 @@ def main(argv=None):
     label = ENTRYPOINT.name
     parser = argparse.ArgumentParser(description='运行细粒度 Mixbench 参数矩阵')
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--part', type=int, choices=range(1, len(PART_GROUPS) + 1),
+                           help='运行约 8 小时的一批（1–2），每批 36 个配置、432 次尝试')
     selection.add_argument('--group', type=int, choices=range(1, len(GROUPS) + 1),
                            help='运行指定的一小时分组（1–18），每组 4 个配置、48 次尝试')
+    selection.add_argument('--groups', nargs='+', type=int, choices=range(1, len(GROUPS) + 1),
+                           help='在同一队列按给定顺序运行多个一小时分组，例如 --groups 2 4')
+    selection.add_argument('--front-config-range', type=int, nargs=2, metavar=('FIRST', 'LAST'),
+                           help='纯前台配置的闭区间，从 1 起按 RPS、worker 顺序编号')
     selection.add_argument('--all', action='store_true', help='连续运行完整 864 次矩阵')
     selection.add_argument('--list-groups', action='store_true', help='显示分组后退出')
+    parser.add_argument('--rps-step', type=int, choices=(125, 250), default=250,
+                        help='默认 250；混合模式下 125 只补测已有档位间的缺口，纯前台基准覆盖完整网格')
+    parser.add_argument('--baseline', choices=('front', 'back'),
+                        help='仅运行前台 schbench 或后台 sysbench 的基准')
     parser.add_argument('--config', type=Path, default=SETTINGS,
                         help='Mixbench 配置文件，程序相对路径按该文件目录解析')
     mode = parser.add_mutually_exclusive_group()
@@ -191,12 +210,62 @@ def main(argv=None):
     parser.add_argument('--headless', action='store_true',
                         help='无 GNOME 会话时使用 logind；无温度传感器时保留定时冷却')
     args = parser.parse_args(argv)
+    case = args.baseline or 'mixed'
+    if args.front_config_range and case != 'front':
+        parser.error('--front-config-range 需要 --baseline front')
+    rates = FINE_RPS_VALUES if args.rps_step == 125 else RPS_VALUES
+    if case == 'mixed' and args.rps_step == 125:
+        rates = tuple(rps for rps in rates if rps not in RPS_VALUES)
+    low, high = rates[:len(rates) // 2], rates[len(rates) // 2:]
+    groups = tuple(tuple((front, back, rps) for rps in half)
+                   for front, back, half in product(THREADS, THREADS, (low, high)))
+    if args.baseline and (args.group or args.groups or args.list_groups or (case == 'back' and args.part)):
+        parser.error('单侧基准不使用组号；纯前台可用 --part 1 或 --part 2 分低、高 RPS')
     if args.list_groups:
-        print_groups()
+        print_groups(groups)
         return 0
-    if args.group is None and not (args.all or args.check or args.check_ebpf or args.check_ready):
-        parser.error('请用 --group 1 到 --group 18 选择分组；完整矩阵使用 --all')
-    configurations = GROUPS[args.group - 1] if args.group is not None else CONFIGURATIONS
+    if not (args.baseline or args.part or args.group or args.groups or args.all
+            or args.check or args.check_ebpf or args.check_ready):
+        parser.error('使用 --part 分批，--group 或 --groups 选组，或 --all 运行完整矩阵')
+    if args.part is not None:
+        group_numbers = PART_GROUPS[args.part - 1]
+        suffix = f'-part-{args.part:02d}'
+        scope = f'第 {args.part}/{len(PART_GROUPS)} 批'
+    elif args.group is not None:
+        group_numbers = (args.group,)
+        suffix = f'-group-{args.group:02d}'
+        scope = f'第 {args.group}/{len(GROUPS)} 组'
+    elif args.groups:
+        if len(set(args.groups)) != len(args.groups):
+            parser.error('--groups 的组号不能重复')
+        group_numbers = tuple(args.groups)
+        suffix = '-groups-' + '-'.join(f'{number:02d}' for number in group_numbers)
+        scope = '第 ' + '、'.join(map(str, group_numbers)) + ' 组'
+    else:
+        group_numbers = tuple(range(1, len(GROUPS) + 1))
+        suffix = ''
+        scope = '完整矩阵'
+    if case == 'front':
+        selected_rates = (low, high)[args.part - 1] if args.part else rates
+        if args.front_config_range:
+            first, last = args.front_config_range
+            rate_first = tuple((worker, None, rps) for rps, worker in product(rates, THREADS))
+            if not 1 <= first <= last <= len(rate_first):
+                parser.error(f'纯前台配置编号须满足 1 ≤ FIRST ≤ LAST ≤ {len(rate_first)}')
+            configurations = rate_first[first - 1:last]
+            suffix = f'-configs-{first:02d}-{last:02d}'
+        else:
+            configurations = tuple((worker, None, rps) for worker, rps in product(THREADS, selected_rates))
+    elif case == 'back':
+        configurations = tuple((None, threads, None) for threads in THREADS)
+    else:
+        configurations = tuple(cfg for group in group_numbers for cfg in groups[group - 1])
+    if args.baseline:
+        group_numbers = ()
+        suffix = f'-baseline-{case}{suffix}'
+        scope = ('纯前台基准' if case == 'front' else '纯后台基准') + (f'第 {args.part} 批' if args.part else '')
+    if args.rps_step != 250 and case != 'back':
+        suffix = '-rps125' + suffix
     settings_path = args.config.expanduser().resolve()
     if os.getuid() == 0:
         print(f'请以普通用户运行 {label}', file=sys.stderr)
@@ -218,34 +287,44 @@ def main(argv=None):
             interrupts.install()
             stack.callback(interrupts.restore)
             stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')
-            suffix = f'-group-{args.group:02d}' if args.group is not None else ''
             directory = BENCH / 'Mixbench/bench/results/finegraintest' / f'{stamp}-{os.getpid()}{suffix}'
             directory.mkdir(parents=True)
             print(f'队列与结果目录 {directory}', flush=True)
 
             guard = stack.enter_context(queue.DesktopGuard(label, headless=args.headless))
             jobs = prepare_jobs(directory, power_state(), configurations=configurations,
-                                settings_path=settings_path)
+                                settings_path=settings_path, case=case)
             partition = {'version': 1, 'group': args.group, 'total_groups': len(GROUPS),
+                         'part': args.part, 'groups': group_numbers,
+                         'case': case, 'rps_step': args.rps_step if case != 'back' else None,
                          'settings_path': str(settings_path),
                          'rounds_per_batch': queue.ROUNDS_PER_BATCH,
                          'configurations': [dict(front_workers=front, back_threads=back, rps=rps)
                                             for front, back, rps in configurations],
                          'attempt_count': len(jobs) * queue.ROUNDS_PER_BATCH * len(POLICIES)}
+            if args.front_config_range:
+                partition['front_config_range'] = args.front_config_range
             queue.write_status(directory / 'group.json', partition)
             cfg = jobs[0]['config']
             report = queue.preflight(jobs, directory, label=label, batch_rest_s=BATCH_REST_S, extra_files=(
                 ENTRYPOINT, settings_path, *cfg['_collector']['files']), headless=args.headless)
+            planned_seconds = report['minimum_time_s'] + sum(
+                job['config']['scheduler_settle_s'] * queue.ROUNDS_PER_BATCH * len(POLICIES)
+                for job in jobs)
             report.update(inhibition=dict(guard.info), collector=check_collector(cfg, directory),
-                          matrix={'front_workers': THREADS, 'back_threads': THREADS, 'rps': RPS_VALUES,
+                          matrix={'front_workers': sorted({front for front, _, _ in configurations if front is not None}),
+                                  'back_threads': sorted({back for _, back, _ in configurations if back is not None}),
+                                  'rps': sorted({rps for _, _, rps in configurations if rps is not None}),
                                   'policies': list(POLICIES), 'front_runtime_s': RUNTIME_S,
-                                  'back_runtime_s': RUNTIME_S}, partition=partition)
+                                  'back_runtime_s': RUNTIME_S}, partition=partition,
+                          planned_time_s=planned_seconds)
             queue.verify_queue(report, directory, guard)
             queue.write_status(directory / 'preflight.json', report)
             if args.check:
                 queue.write_status(directory / 'status.json', {'status': 'checked', 'jobs': [
                     {'name': j['name'], 'config_file': j['config_file']} for j in jobs]})
-                print(f"预检通过，共 {report['batch_count']} 批、{report['attempt_count']} 次。", flush=True)
+                print(f"{scope}预检通过，共 {report['batch_count']} 种配置、{report['attempt_count']} 次，"
+                      f"预计至少 {planned_seconds / 3600:.2f} 小时。", flush=True)
                 return 0
 
             stack.callback(restore_noninteractive, os.environ.get('WISP_SUDO_NONINTERACTIVE'))
@@ -253,8 +332,8 @@ def main(argv=None):
             if short_check:
                 print('将用默认调度器实跑一次。启动时可能要求一次 sudo 密码。', flush=True)
             else:
-                print(f"分组 {args.group or '全部'}/{len(GROUPS)}，{report['batch_count']} 批、{report['attempt_count']} 次，预计至少 "
-                      f"{report['minimum_time_s'] / 3600:.1f} 小时。启动时可能要求一次 sudo 密码。", flush=True)
+                print(f"{scope}，{report['batch_count']} 种配置、{report['attempt_count']} 次，预计至少 "
+                      f"{planned_seconds / 3600:.2f} 小时。启动时可能要求一次 sudo 密码。", flush=True)
             log = stack.enter_context((directory / 'authorization.log').open('a', buffering=1))
             authorization = stack.enter_context(queue.Authorization(log))
             queue.verify_queue(report, directory, guard)

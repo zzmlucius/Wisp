@@ -24,7 +24,7 @@ class FinegrainQueueTests(unittest.TestCase):
                      'config_file': f'{r}.json', 'config': {'rps': r, 'results_dir': str(results)}}
                     for r in self.RPS]
             calls = []
-            def experiment(cfg, interrupts, rounds, on_round_complete):
+            def experiment(cfg, interrupts, rounds, on_round_start, on_round_complete):
                 calls.append((cfg['rps'], rounds))
                 batch = results / str(cfg['rps'])
                 batch.mkdir(parents=True)

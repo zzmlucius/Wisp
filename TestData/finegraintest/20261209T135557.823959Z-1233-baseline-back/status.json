@@ -1,0 +1,91 @@
+{
+  "status": "completed",
+  "started_utc": "2026-12-09T13:56:29.448808+00:00",
+  "inhibition": {
+    "status": "released",
+    "gnome_flags": 0,
+    "logind_what": "sleep:idle",
+    "headless": true,
+    "scope": "entire queue, including cooldown and authentication"
+  },
+  "jobs": [
+    {
+      "name": "na-4-na-unknown",
+      "command": {
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=4",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261209T135557.823959Z-1233-baseline-back/inputs/na-4-na-unknown.json",
+      "status": "completed",
+      "started_utc": "2026-12-09T13:56:29.498011+00:00",
+      "log": "logs/na-4-na-unknown.log",
+      "exit_code": 0,
+      "finished_utc": "2026-12-09T14:10:01.300197+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261209T135557.823959Z-1233-baseline-back/results/na-4-na-unknown_20261209T135629.500481Z-1233"
+      ]
+    },
+    {
+      "name": "na-8-na-unknown",
+      "command": {
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=8",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261209T135557.823959Z-1233-baseline-back/inputs/na-8-na-unknown.json",
+      "status": "completed",
+      "started_utc": "2026-12-09T14:10:46.356592+00:00",
+      "log": "logs/na-8-na-unknown.log",
+      "exit_code": 0,
+      "finished_utc": "2026-12-09T14:24:17.621532+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261209T135557.823959Z-1233-baseline-back/results/na-8-na-unknown_20261209T141046.360604Z-1233"
+      ]
+    },
+    {
+      "name": "na-14-na-unknown",
+      "command": {
+        "back": [
+          "/usr/bin/sysbench",
+          "cpu",
+          "--threads=14",
+          "--cpu-max-prime=20000",
+          "--time=30",
+          "--events=0",
+          "--rate=0",
+          "--report-interval=1",
+          "run"
+        ]
+      },
+      "config_file": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261209T135557.823959Z-1233-baseline-back/inputs/na-14-na-unknown.json",
+      "status": "completed",
+      "started_utc": "2026-12-09T14:25:02.708763+00:00",
+      "log": "logs/na-14-na-unknown.log",
+      "exit_code": 0,
+      "finished_utc": "2026-12-09T14:38:34.460166+00:00",
+      "result_directories": [
+        "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261209T135557.823959Z-1233-baseline-back/results/na-14-na-unknown_20261209T142502.714985Z-1233"
+      ]
+    }
+  ],
+  "phase": "testing",
+  "batch_rest_s": 45,
+  "finished_utc": "2026-12-09T14:38:34.463137+00:00"
+}

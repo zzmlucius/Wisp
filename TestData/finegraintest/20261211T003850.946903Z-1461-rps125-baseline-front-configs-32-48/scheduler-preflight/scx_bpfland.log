@@ -1,0 +1,10 @@
+00:39:05 [0m[34m[INFO] [0mNUMA nodes: 1
+00:39:05 [0m[34m[INFO] [0mDisabling NUMA optimizations
+00:39:05 [0m[34m[INFO] [0mscx_bpfland 1.1.4 x86_64-unknown-linux-gnu SMT off
+00:39:05 [0m[34m[INFO] [0mscheduler options: /usr/local/bin/scx_bpfland --primary-domain all
+00:39:05 [0m[34m[INFO] [0mkernel features: arena_fetch_bitops=no prog_stream_fds=no
+00:39:05 [0m[34m[INFO] [0mscheduler flags: 0x36
+00:39:05 [0m[34m[INFO] [0mprimary CPU domain = 0x3fff
+00:39:05 [0m[34m[INFO] [0mcpufreq performance level: max
+EXIT: unregistered from user space
+00:39:11 [0m[34m[INFO] [0mUnregister scx_bpfland scheduler

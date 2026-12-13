@@ -1,0 +1,126 @@
+{
+  "selected": [
+    "scx_lavd",
+    "scx_bpfland",
+    "scx_rusty"
+  ],
+  "controller": {
+    "status": "closed",
+    "startup_transitions": [
+      {
+        "policy": "scx_lavd",
+        "monotonic_s": 413.379298755,
+        "state": {
+          "state": "disabled",
+          "ops": null,
+          "enable_seq": "0",
+          "switch_all": "0"
+        }
+      },
+      {
+        "policy": "scx_lavd",
+        "monotonic_s": 415.785675931,
+        "state": {
+          "state": "enabled",
+          "ops": "lavd_1.1.4_x86_64_unknown_linux_gnu",
+          "enable_seq": "0",
+          "switch_all": "1"
+        }
+      },
+      {
+        "policy": "scx_lavd",
+        "monotonic_s": 415.836850623,
+        "state": {
+          "state": "enabled",
+          "ops": "lavd_1.1.4_x86_64_unknown_linux_gnu",
+          "enable_seq": "1",
+          "switch_all": "1"
+        }
+      },
+      {
+        "policy": "scx_bpfland",
+        "monotonic_s": 421.950911393,
+        "state": {
+          "state": "disabled",
+          "ops": null,
+          "enable_seq": "1",
+          "switch_all": "0"
+        }
+      },
+      {
+        "policy": "scx_bpfland",
+        "monotonic_s": 422.206825779,
+        "state": {
+          "state": "enabled",
+          "ops": "bpfland_1.1.4_x86_64_unknown_linux_gnu",
+          "enable_seq": "2",
+          "switch_all": "1"
+        }
+      },
+      {
+        "policy": "scx_rusty",
+        "monotonic_s": 428.27250959,
+        "state": {
+          "state": "disabled",
+          "ops": null,
+          "enable_seq": "2",
+          "switch_all": "0"
+        }
+      },
+      {
+        "policy": "scx_rusty",
+        "monotonic_s": 428.530489612,
+        "state": {
+          "state": "enabling",
+          "ops": "rusty_1.1.4_x86_64_unknown_linux_gnu",
+          "enable_seq": "2",
+          "switch_all": "0"
+        }
+      },
+      {
+        "policy": "scx_rusty",
+        "monotonic_s": 428.582780358,
+        "state": {
+          "state": "enabled",
+          "ops": "rusty_1.1.4_x86_64_unknown_linux_gnu",
+          "enable_seq": "3",
+          "switch_all": "1"
+        }
+      }
+    ],
+    "sleep_inhibition": {
+      "what": "idle:sleep",
+      "mode": "block",
+      "status": "released",
+      "command": [
+        "/usr/bin/systemd-inhibit",
+        "--what=idle:sleep",
+        "--mode=block",
+        "--who=mixtest",
+        "--why=mixed workload benchmark in progress",
+        "--"
+      ]
+    },
+    "command": [
+      "sudo",
+      "-n",
+      "/usr/bin/systemd-inhibit",
+      "--what=idle:sleep",
+      "--mode=block",
+      "--who=mixtest",
+      "--why=mixed workload benchmark in progress",
+      "--",
+      "/usr/bin/python3",
+      "-I",
+      "/opt/Wisp/Bench/Compile/compilebench_runner/scheduler_worker.py",
+      "[[\"/usr/local/bin/scx_lavd\"], [\"/usr/local/bin/scx_bpfland\", \"--primary-domain\", \"all\"], [\"/usr/local/bin/scx_rusty\"]]"
+    ],
+    "log": "/opt/Wisp/Bench/Mixbench/bench/results/finegraintest/20261211T003850.946903Z-1461-rps125-baseline-front-configs-32-48/scheduler-preflight/scheduler-controller.log",
+    "supervisor": {
+      "ready": true,
+      "pid": 1514,
+      "euid": 0
+    },
+    "exit_code": 0
+  }
+}

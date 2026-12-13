@@ -12,6 +12,16 @@ from Tests import Finegraintest as fine
 
 
 class FinegrainTests(unittest.TestCase):
+    def test_parts_cover_disjoint_rates_for_every_thread_combination(self):
+        covered = set()
+        for groups, rates in zip(fine.PART_GROUPS, (fine.RPS_VALUES[:4], fine.RPS_VALUES[4:]), strict=True):
+            part = [cfg for group in groups for cfg in fine.GROUPS[group - 1]]
+            self.assertEqual(part, list(product(fine.THREADS, fine.THREADS, rates)))
+            self.assertEqual(len(part) * fine.queue.ROUNDS_PER_BATCH * len(fine.POLICIES), 432)
+            self.assertTrue(covered.isdisjoint(part))
+            covered.update(part)
+        self.assertEqual(covered, set(fine.CONFIGURATIONS))
+
     def test_hour_groups_cover_matrix_once_and_preserve_complete_rounds(self):
         self.assertEqual(len(fine.GROUPS), 18)
         flattened = [cfg for group in fine.GROUPS for cfg in group]
@@ -34,9 +44,24 @@ class FinegrainTests(unittest.TestCase):
         prepare.assert_not_called()
         self.assertIn('18 组', output.getvalue())
         self.assertIn('RPS 1250,1500,1750,2000', output.getvalue())
+        self.assertIn('--part 1', output.getvalue())
+
+    def test_rps_125_mixed_groups_fill_only_the_existing_matrix_gaps(self):
+        with patch.object(fine, 'print_groups') as listing:
+            self.assertEqual(fine.main(['--rps-step', '125', '--list-groups']), 0)
+        groups, = listing.call_args.args
+        grid = {cfg for group in groups for cfg in group}
+        self.assertEqual(len(groups), 18)
+        self.assertTrue(all(len(group) == 4 for group in groups))
+        self.assertTrue(grid.isdisjoint(fine.CONFIGURATIONS))
+        self.assertEqual(grid.union(fine.CONFIGURATIONS),
+                         set(product(fine.THREADS, fine.THREADS, fine.FINE_RPS_VALUES)))
 
     def test_invalid_or_missing_group_fails_before_preflight(self):
-        for args in ([], ['--group', '0'], ['--group', '19'], ['--group', '1', '--all']):
+        for args in ([], ['--group', '0'], ['--group', '19'], ['--group', '1', '--all'],
+                     ['--part', '3'], ['--part', '1', '--group', '1'],
+                     ['--groups', '2', '2'], ['--groups', '2', '19'],
+                     ['--groups', '2', '4', '--part', '2']):
             with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), \
                  self.assertRaises(SystemExit) as exc:
                 fine.main(args)
@@ -49,7 +74,7 @@ class FinegrainTests(unittest.TestCase):
             directory = Path(temp)
             source = directory / 'vm.json'
             source.write_text(json.dumps(base))
-            with patch.object(fine, 'load_config', side_effect=lambda path: json.loads(path.read_text())) as load, \
+            with patch.object(fine, 'load_config', side_effect=lambda path, **_: json.loads(path.read_text())) as load, \
                  patch.object(fine.collector, 'prepare', return_value={'files': [str(fine.BPF_OBJECT)]}), \
                  patch.object(fine, 'scheduler_specs', return_value={}), \
                  patch.object(fine.queue, 'commands', return_value={}):
@@ -71,7 +96,7 @@ class FinegrainTests(unittest.TestCase):
         original = copy.deepcopy(base)
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            def load(path):
+            def load(path, **_):
                 return copy.deepcopy(base) if path == fine.SETTINGS else json.loads(path.read_text())
             with patch.object(fine, 'load_config', side_effect=load), \
                  patch.object(fine.collector, 'prepare', return_value={'binary': '/bin/false', 'files': [str(fine.BPF_OBJECT)]}), \
@@ -98,6 +123,25 @@ class FinegrainTests(unittest.TestCase):
                 self.assertFalse(cfg['collector']['runqueue_verified'])
                 self.assertEqual(cfg['results_dir'], str(root/'results'))
                 self.assertTrue(Path(job['config_file']).is_file())
+
+    def test_baselines_freeze_only_active_workload_settings(self):
+        for case, configurations, names in (
+                ('front', ((4, None, 125), (8, None, 375)), ('4-na-125-1', '8-na-375-1')),
+                ('back', ((None, 4, None), (None, 8, None)), ('na-4-na-1', 'na-8-na-1'))):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                base = {'case': case, 'front': {'worker_threads': 14}, 'back': {'threads': 14}}
+                settings = root / 'settings.json'
+                settings.write_text(json.dumps(base))
+                with patch.object(fine, 'load_config', side_effect=lambda path, **_: json.loads(path.read_text())) as load, \
+                     patch.object(fine.collector, 'prepare', return_value={'files': [str(fine.BPF_OBJECT)]}), \
+                     patch.object(fine, 'scheduler_specs', return_value={}), \
+                     patch.object(fine.queue, 'commands', return_value={}):
+                    jobs = fine.prepare_jobs(root, {'AC/online': '1'}, configurations=configurations,
+                                             settings_path=settings, case=case)
+                self.assertEqual(tuple(job['name'] for job in jobs), names)
+                self.assertTrue(all(call.kwargs == {'case': case} for call in load.call_args_list))
+                self.assertTrue(all(job['config']['_collector_required'] for job in jobs))
 
 
 if __name__ == '__main__':

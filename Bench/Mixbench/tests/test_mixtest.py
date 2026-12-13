@@ -521,16 +521,23 @@ class RunTests(Fixture):
         self.assertTrue(all(set(order)==set(POLICIES) for order in m['orders']))
         self.assertEqual(m['final_scheduler']['state'],'disabled')
 
-    def test_round_progress_reports_completed_and_persisted_rounds(self):
+    def test_round_progress_reports_before_and_after_each_round(self):
         self.change(latency_limit_us=100)
         progress = []
 
-        def report(round_number, rounds):
-            metadata = json.loads((self.batch() / "metadata.json").read_text())
-            progress.append((round_number, rounds, len(self.rows()), len(metadata["attempts"])))
+        def report(event):
+            def callback(round_number, rounds):
+                metadata = json.loads((self.batch() / "metadata.json").read_text())
+                progress.append((event, round_number, rounds, len(self.rows()), len(metadata["attempts"])))
+            return callback
 
-        self.assertEqual(self.run_fake(rounds=3, on_round_complete=report), 1)
-        self.assertEqual(progress, [(1, 3, 4, 4), (2, 3, 8, 8), (3, 3, 12, 12)])
+        self.assertEqual(self.run_fake(rounds=3, on_round_start=report('start'),
+                                       on_round_complete=report('complete')), 1)
+        self.assertEqual(progress, [
+            ('start', 1, 3, 0, 0), ('complete', 1, 3, 4, 4),
+            ('start', 2, 3, 4, 4), ('complete', 2, 3, 8, 8),
+            ('start', 3, 3, 8, 8), ('complete', 3, 3, 12, 12),
+        ])
 
     def test_single_cases_leave_inapplicable_columns_empty(self):
         for case,empty in [('front','back_events_s'),('back','avg_rps')]:

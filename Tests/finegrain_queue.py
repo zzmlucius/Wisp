@@ -16,7 +16,7 @@ from compilebench_runner.metrics import BuildCgroup
 from compilebench_runner.policy import Scheduler
 from compilebench_runner.system import digest, machine_info, power_error, power_state, sensor_path, temperature
 from mixbench_runner import cli as mixed
-from mixbench_runner.configuration import commands
+from mixbench_runner.configuration import active_sides, commands
 
 BENCH = Path(__file__).resolve().parent.parent / 'Bench'
 ROUNDS_PER_BATCH = 3
@@ -195,9 +195,10 @@ def preflight(jobs, directory, *, label='Finegraintest.py', batch_rest_s, extra_
         cfg = job['config']
         report['native_commands'][job['name']] = commands(cfg, directory / 'results/BATCH/run-NNN/POLICY')
         frozen[cfg['_config_path']] = cfg['_config_sha256']
-        for side in ('front', 'back'):
+        for side in active_sides(cfg['case']):
             frozen[cfg[side]['program']] = cfg['_program_sha256'][side]
-        frozen[cfg['front']['provenance']] = digest(cfg['front']['provenance'])
+        if cfg['case'] != 'back':
+            frozen[cfg['front']['provenance']] = digest(cfg['front']['provenance'])
         for item in scheduler_specs(cfg).values():
             frozen[item['command'][0]] = digest(item['command'][0])
     report['free_bytes'] = shutil.disk_usage(directory).free
@@ -293,9 +294,9 @@ def run_queue(jobs, directory, authorization, guard, report, interrupts):
             write_status(path, status)
             before = batches(Path(job['config']['results_dir']))
             code = None
-            def show_round(run, rounds):
-                message = (f"批次 {index + 1}/{len(jobs)} {job['name']} · "
-                           f"第 {run}/{rounds} 轮完成（总轮次 {index * rounds + run}/{len(jobs) * rounds}）\n")
+            def show_round(run, rounds, event):
+                message = (f"配置 {index + 1}/{len(jobs)} {job['name']} · "
+                           f"第 {run}/{rounds} 轮{event}（总轮次 {index * rounds + run}/{len(jobs) * rounds}）\n")
                 try:
                     os.write(terminal, message.encode())
                 except OSError:
@@ -303,7 +304,10 @@ def run_queue(jobs, directory, authorization, guard, report, interrupts):
 
             try:
                 with batch_log(directory / record['log']):
-                    code = mixed.experiment(job['config'], interrupts=interrupts, rounds=ROUNDS_PER_BATCH, on_round_complete=show_round)
+                    code = mixed.experiment(
+                        job['config'], interrupts=interrupts, rounds=ROUNDS_PER_BATCH,
+                        on_round_start=lambda run, rounds: show_round(run, rounds, '开始'),
+                        on_round_complete=lambda run, rounds: show_round(run, rounds, '完成'))
             finally:
                 created = sorted(batches(Path(job['config']['results_dir'])) - before)
                 record.update(exit_code=code, finished_utc=stamp(),
