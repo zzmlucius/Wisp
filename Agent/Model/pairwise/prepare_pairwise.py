@@ -7,11 +7,10 @@ import json
 from pathlib import Path
 import random
 
-from .features import POLICIES, UnusableWindow, read_json, window_vector, write_json
-from .pairwise import (BACK_MARGIN, D, PAIRS, candidate_vector, eligible, excess, front_met,
+from ..features import INDICATOR_REGISTRY, POLICIES, UnusableWindow, read_json, window_vector, write_json
+from .rules import (BACK_MARGIN, D, PAIRS, candidate_vector, eligible, excess, front_met,
                        label, pair_schema, vote)
-from .prepare_dataset import REGISTRY
-from .records import observation, read_csv, write_csv
+from ..data.records import observation, read_csv, write_csv
 
 DECIMALS = ("target_rps", "actual_rps", "request_p99_us", "back_events_s",
             "latency_limit_us", "rps_tolerance")
@@ -267,7 +266,7 @@ def prepare(root, output):
         raise ValueError("Choose an output directory separate from TestData")
     output.mkdir(parents=True, exist_ok=True)
     configs, attempts = read_attempts(root)
-    schemas = {"main": pair_schema(REGISTRY), "cgroup": pair_schema(REGISTRY, include_cgroup=True)}
+    schemas = {"main": pair_schema(INDICATOR_REGISTRY), "cgroup": pair_schema(INDICATOR_REGISTRY, include_cgroup=True)}
     vectors = {name: {} for name in schemas}
     for run_id, row in attempts.items():
         trial = root / run_id

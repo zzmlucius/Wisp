@@ -1,7 +1,7 @@
 import unittest
 
-from .features import POLICIES
-from .pairwise import D, candidate_vector, label, recommendation, vote
+from ..features import POLICIES
+from ..pairwise.rules import D, candidate_vector, label, recommendation, vote
 
 
 def sample(policy, rps, latency, throughput, *, technical=True):

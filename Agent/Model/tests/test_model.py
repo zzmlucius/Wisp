@@ -5,11 +5,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from .compare_models import compare
-from .features import POLICIES, feature_schema, window_vector, write_json
-from .prepare_dataset import REGISTRY, prepare
-from .records import observation, read_csv, read_runs, write_csv
-from .train_tree import PREDICTION_API_VERSION, PolicyPredictor, train
+from ..multiclass.compare_models import compare
+from ..features import POLICIES, feature_schema, window_vector, write_json
+from ..multiclass.prepare_dataset import REGISTRY, prepare
+from ..data.records import observation, read_csv, read_runs, write_csv
+from ..multiclass.train_tree import PREDICTION_API_VERSION, PolicyPredictor, train
 
 
 class ModelTests(unittest.TestCase):

@@ -5,12 +5,42 @@
 ```sh
 python3 -m venv /tmp/wisp-model-venv
 /tmp/wisp-model-venv/bin/python -m pip install -r Agent/Model/requirements.txt
-/tmp/wisp-model-venv/bin/python -m Agent.Model.prepare_dataset \
-  --results-dir Agent/Collector/result --output-dir Agent/Model/results/dataset
-/tmp/wisp-model-venv/bin/python -m Agent.Model.train_tree \
-  --dataset-dir Agent/Model/results/dataset --output-dir Agent/Model/results/tree
-/tmp/wisp-model-venv/bin/python -m unittest Agent.Model.test_model
+/tmp/wisp-model-venv/bin/python -m Agent.Model.multiclass.prepare_dataset \
+  --results-dir Agent/Collector/result --output-dir Agent/Model/results/fedora/dataset
+/tmp/wisp-model-venv/bin/python -m Agent.Model.multiclass.train_tree \
+  --dataset-dir Agent/Model/results/fedora/dataset --output-dir Agent/Model/results/fedora/decision-tree/depth-7
+/tmp/wisp-model-venv/bin/python -m unittest Agent.Model.tests.test_model
 ```
+
+## 模型层代码
+
+| 路径 | 职责 |
+| --- | --- |
+| [`features.py`](features.py) | 定义采样结构、指标与特征顺序，从连续观测聚合特征向量 |
+| [`predictor.py`](predictor.py) | 加载模型和特征定义，对切换层提供 `predict_policy` |
+| [`data/records.py`](data/records.py) | 读取并校验原始测试成绩、实验配置和 Collector 采样 |
+| [`multiclass/prepare_dataset.py`](multiclass/prepare_dataset.py) | 为每个配置提取赢家标签与训练数据 |
+| [`multiclass/train_tree.py`](multiclass/train_tree.py) | 训练预测四种调度器之一的决策树或随机森林，按负载配置分折验证 |
+| [`multiclass/compare_models.py`](multiclass/compare_models.py) | 在共同留出记录上比较多分类树、森林及保持当前策略 |
+| [`pairwise/rules.py`](pairwise/rules.py) | 定义 S、M、R 成对偏好、候选编码和切换判定 |
+| [`pairwise/prepare_pairwise.py`](pairwise/prepare_pairwise.py) | 审计原始成绩、逐轮投票、关联采样窗口并导出成对样本 |
+| [`pairwise/train_pairwise.py`](pairwise/train_pairwise.py) | 训练成对模型，比较留出回放并保存最终模型 |
+| [`tests/`](tests/) | `test_model.py` 验证数据与模型接口，`test_pairwise.py` 验证投票和切换边界 |
+| [`docs/`](docs/) | `PAIRWISE.md` 记录成对训练方法，`SWITCHING_INTERFACE.md` 定义切换层接入接口 |
+| [`requirements.txt`](requirements.txt) | 记录训练和加载模型所需的 Python 依赖版本 |
+
+根目录的 `train_tree.py` 保留旧的训练命令和导入入口。
+
+## 训练产物目录
+
+| 目录（相对于 `results/`） | 内容 |
+| --- | --- |
+| `fedora/` | Fedora 的训练数据、不同深度的决策树、随机森林和比较报告 |
+| `openeuler-rps250/` | openEuler 250 RPS 步长实验的训练数据、模型和比较报告 |
+| `openeuler-rps125/` | openEuler 125 RPS 步长实验的训练数据、模型和比较报告 |
+| `pairwise/` | 成对偏好数据、留出回放报告和最终模型。见 [成对训练说明](docs/PAIRWISE.md) |
+
+同一实验的决策树按 `decision-tree/depth-N/` 保存。多分类随机森林在 `random-forest/`。同一模型的 `model.joblib`、特征定义、元数据和验证产物放在一起。
 
 ## 特征和标签
 
@@ -27,21 +57,21 @@ python3 -m venv /tmp/wisp-model-venv
 
 `PolicyPredictor.load(Path(...)).predict_policy(current_policy, samples)` 从可信本地训练目录加载模型，接受同一调度器期间按时间排序的 `Agent.Model.features.Sample` 序列。每条样本包含单调时钟时间戳、`dt_s`、指标值和每项的状态与读数边界。调用方可用 `bounds=(start_ns, decision_ns)` 限制历史范围。模型用最近的同规格窗口预测，返回 `predicted_policy`；窗口不可用时返回空推荐及原因。
 
-切换层的接口签名、返回值及接入流程见 [模型与调度器切换接口 v1](SWITCHING_INTERFACE.md)。
+切换层的接口签名、返回值及接入流程见 [模型与调度器切换接口 v1](docs/SWITCHING_INTERFACE.md)。
 
 
 ## 随机森林与决策树对照
 
-从 Wisp 根目录运行。以下两次训练读取同一份现有训练表和实测对照，按同一套五折配置分组。树的对照产物独立保存，默认决策树仍由 `results/tree/` 读取。
+从 Wisp 根目录运行。以下两次训练读取同一份现有训练表和实测对照，按同一套五折配置分组。树的对照产物独立保存，默认决策树仍由 `results/fedora/decision-tree/depth-7/` 读取。
 
 ```sh
-python3 -m Agent.Model.train_tree --dataset-dir Agent/Model/results/dataset \
-  --model decision-tree --max-depth 3 --output-dir Agent/Model/results/tree-depth-3
-python3 -m Agent.Model.train_tree --dataset-dir Agent/Model/results/dataset \
-  --model random-forest --output-dir Agent/Model/results/random-forest
-python3 -m Agent.Model.compare_models --tree-dir Agent/Model/results/tree-depth-3 \
-  --forest-dir Agent/Model/results/random-forest \
-  --output Agent/Model/results/random-forest/comparison.json
+python3 -m Agent.Model.multiclass.train_tree --dataset-dir Agent/Model/results/fedora/dataset \
+  --model decision-tree --max-depth 3 --output-dir Agent/Model/results/fedora/decision-tree/depth-3
+python3 -m Agent.Model.multiclass.train_tree --dataset-dir Agent/Model/results/fedora/dataset \
+  --model random-forest --output-dir Agent/Model/results/fedora/random-forest
+python3 -m Agent.Model.multiclass.compare_models --tree-dir Agent/Model/results/fedora/decision-tree/depth-3 \
+  --forest-dir Agent/Model/results/fedora/random-forest \
+  --output Agent/Model/results/fedora/comparison.json
 ```
 
 随机森林使用 100 棵树，最大深度 5，叶节点最少 10 个样本，`max_features="sqrt"`，随机种子 42，类别权重使用默认值。模型目录内保存模型、特征 schema、实际参数、scikit-learn 版本和逐条验证预测。对照程序校验输入文件哈希及逐条折号；预测使用对应训练折的模型。

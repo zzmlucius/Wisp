@@ -3,7 +3,7 @@ from collections import Counter
 from decimal import Decimal
 from itertools import combinations
 
-from .features import POLICIES, feature_schema, validate_schema
+from ..features import POLICIES, feature_schema, validate_schema
 
 D = Decimal
 BACK_MARGIN = D("0.05")

@@ -11,13 +11,13 @@ import sklearn
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.tree import DecisionTreeClassifier
 
-from .features import POLICIES, read_json, write_json
-from .pairwise import (D, SWITCH_THRESHOLD, candidate_vector, eligible, excess, recommendation,
+from ..features import POLICIES, read_json, write_json
+from .rules import (D, SWITCH_THRESHOLD, candidate_vector, eligible, excess, recommendation,
                        validate_pair_schema)
-from .predictor import PolicyPredictor
+from ..predictor import PolicyPredictor
 from .prepare_pairwise import DECIMALS, parse_number, write_table
-from .records import read_csv
-from .train_tree import FOREST_PARAMS, MODEL_PARAMS
+from ..data.records import read_csv
+from ..multiclass.train_tree import FOREST_PARAMS, MODEL_PARAMS
 
 PARAMETERS = {
     "tree": {"max_depth": 3, "min_samples_leaf": 10, "random_state": 42},
@@ -364,8 +364,9 @@ def train(dataset, output, legacy=None):
     kind, layer = selected.split("_")
     final_rows = [r for r in main if r["tier"] in layer]
     model, supported = fit(final_rows, schema, kind)
-    artifact = output / "model"
-    artifact.mkdir(exist_ok=True)
+    model_directory = {"tree": "decision-tree", "forest": "random-forest"}[kind]
+    artifact = output / "models" / model_directory
+    artifact.mkdir(parents=True, exist_ok=True)
     joblib.dump(model, artifact / "model.joblib")
     write_json(artifact / "feature_schema.json", schema)
     write_json(artifact / "model_metadata.json", {"task": "pairwise", "model_name": kind,

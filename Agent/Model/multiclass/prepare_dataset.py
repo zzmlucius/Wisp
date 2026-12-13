@@ -4,14 +4,10 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import median
 
-if __package__:
-    from .features import IDS, POLICIES, UnusableWindow, feature_schema, window_vector, write_json
-    from .records import observation, read_runs, write_csv
-else:
-    from features import IDS, POLICIES, UnusableWindow, feature_schema, window_vector, write_json
-    from records import observation, read_runs, write_csv
+from ..features import INDICATOR_REGISTRY, IDS, POLICIES, UnusableWindow, feature_schema, window_vector, write_json
+from ..data.records import observation, read_runs, write_csv
 
-REGISTRY = Path(__file__).resolve().parents[1] / "Collector" / "Indicator.def"
+REGISTRY = INDICATOR_REGISTRY
 STEP_US = 5000
 RULE = "majority-round-wins+rps-tolerance+p99-step-5000us+min-median-rps-v2"
 

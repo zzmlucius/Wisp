@@ -29,7 +29,7 @@ PredictionResult = Recommendation | NoRecommendation
 
 
 MODEL_DIRECTORIES = {"decision-tree": "tree", "random-forest": "random-forest"}
-DEFAULT_MODELS_DIR = Path(__file__).resolve().parent / "results"
+DEFAULT_MODELS_DIR = Path(__file__).resolve().parent / "results" / "fedora"
 
 
 class PolicyPredictor:
@@ -61,7 +61,12 @@ class PolicyPredictor:
         """Select a trusted model by name using the standard artifact directories."""
         if model_name not in MODEL_DIRECTORIES:
             raise ValueError(f"Unknown model: {model_name}")
-        predictor = cls.load(models_dir / MODEL_DIRECTORIES[model_name])
+        directory = models_dir / MODEL_DIRECTORIES[model_name]
+        if model_name == "decision-tree":
+            organized = models_dir / "decision-tree" / "depth-7"
+            if organized.is_dir():
+                directory = organized
+        predictor = cls.load(directory)
         if predictor.model_name != model_name:
             raise ValueError(f"Expected {model_name} artifact, found {predictor.model_name}")
         return predictor
@@ -91,7 +96,7 @@ class PairwisePolicyPredictor(PolicyPredictor):
     """Use one current observation to score all supported candidate policies."""
 
     def __init__(self, model, schema, model_name, supported):
-        from .pairwise import validate_pair_schema
+        from .pairwise.rules import validate_pair_schema
 
         validate_pair_schema(schema)
         if model.n_features_in_ != len(schema["feature_names"]) or set(model.classes_) != {0, 1}:
@@ -102,12 +107,12 @@ class PairwisePolicyPredictor(PolicyPredictor):
         self.model, self.schema, self.model_name = model, schema, model_name
 
     def scores_for_vector(self, current_policy, vector):
-        from .pairwise import model_scores
+        from .pairwise.rules import model_scores
 
         return model_scores(self.model, self.supported, current_policy, vector)
 
     def predict_policy(self, current_policy, samples, *, bounds=None) -> PredictionResult:
-        from .pairwise import recommendation
+        from .pairwise.rules import recommendation
 
         if bounds is not None and not 0 <= bounds[0] < bounds[1]:
             raise ValueError("Prediction bounds must satisfy 0 <= start_ns < decision_ns")

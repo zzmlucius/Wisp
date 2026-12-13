@@ -17,7 +17,7 @@ result = predictor.predict_policy(
 )
 ```
 
-应用启动时加载一次。 `load_selected("decision-tree")` 读取 `results/tree/`，`load_selected("random-forest")` 读取 `results/random-forest/`。需要指定其他产物时可直接调用 `PolicyPredictor.load(Path(...))`。旧的 `Agent.Model.train_tree.PolicyPredictor` 导入路径继续可用。加载目录需同时包含 `model.joblib`、`feature_schema.json` 和 `model_metadata.json`，并安装 [requirements.txt](requirements.txt) 指定的版本。模型目录来自本地可信训练产物。克隆仓库后，可按 [训练说明](README.md) 重建产物。
+应用启动时加载一次。 `load_selected("decision-tree")` 读取 `results/fedora/decision-tree/depth-7/`，`load_selected("random-forest")` 读取 `results/fedora/random-forest/`。需要指定其他产物时可直接调用 `PolicyPredictor.load(Path(...))`。旧的 `Agent.Model.train_tree.PolicyPredictor` 导入路径继续可用。加载目录需同时包含 `model.joblib`、`feature_schema.json` 和 `model_metadata.json`，并安装 [requirements.txt](../requirements.txt) 指定的版本。模型目录来自本地可信训练产物。克隆仓库后，可按 [训练说明](../README.md) 重建产物。
 
 ### 输入
 
@@ -66,7 +66,7 @@ def predict_policy(
 
 ## 切换层接入约定
 
-1. **确认当前策略。** 读取内核 sched_ext 状态。现有 [策略核验代码](../../Bench/Compile/compilebench_runner/policy.py) 使用 `/sys/kernel/sched_ext/state`、`root/ops` 和 `enable_seq`。内核正在切换或策略无法确认时，跳过本次决策。
+1. **确认当前策略。** 读取内核 sched_ext 状态。现有 [策略核验代码](../../../Bench/Compile/compilebench_runner/policy.py) 使用 `/sys/kernel/sched_ext/state`、`root/ops` 和 `enable_seq`。内核正在切换或策略无法确认时，跳过本次决策。
 2. **按返回值处理。** `None` 或推荐等于当前策略时保持原样。推荐是其他已知策略时，先确认采样以来内核仍处于同一个策略生效周期，再交给切换逻辑。发现外部切换或状态变化时丢弃该推荐。
 3. **执行并核验。** `default` 对应停用 sched_ext 并核验 `state=disabled`。三种 `scx_*` 对应加载本机配置的调度器并核验 `state=enabled` 和预期 `root/ops`。版本、二进制路径、启动参数和所需权限由切换层维护。切换成功后清空旧策略的采样缓存，重新积累当前策略的观测窗口。
 

@@ -3,12 +3,12 @@
 从 Wisp 根目录运行。输入是带 `round-results.csv` 的 `TestData/`，以及通过相对路径关联的每批、每轮原始文件。安装 `Agent/Model/requirements.txt` 中固定的 scikit-learn 版本。
 
 ```sh
-python3 -m Agent.Model.prepare_pairwise --results-dir TestData \
+python3 -m Agent.Model.pairwise.prepare_pairwise --results-dir TestData \
   --output-dir Agent/Model/results/pairwise/dataset
-python3 -m Agent.Model.train_pairwise --dataset-dir Agent/Model/results/pairwise/dataset \
+python3 -m Agent.Model.pairwise.train_pairwise --dataset-dir Agent/Model/results/pairwise/dataset \
   --output-dir Agent/Model/results/pairwise/evaluation \
   --legacy-dataset Agent/Model/results/openeuler-rps125/dataset
-python3 -m unittest Agent.Model.test_model Agent.Model.test_pairwise
+python3 -m unittest Agent.Model.tests.test_model Agent.Model.tests.test_pairwise
 ```
 
 省略 `--legacy-dataset` 可在没有旧训练产物时运行。提供它时，旧四分类树和森林在新的配置折上重训，并纳入同一批回放对照。原有模型目录独立保留。
@@ -27,7 +27,7 @@ python3 -m unittest Agent.Model.test_model Agent.Model.test_pairwise
 - `dataset/run_evidence.csv`、`round_votes.csv`、`preferences.csv` 可从运行追溯到每票及最终偏好，`main/pairs.csv` 和 `cgroup/pairs.csv` 是成对特征。覆盖率和队列 RPS 分布分别保存在 `coverage.json`、`queue_rps.json`。
 - `dataset/folds.json` 保存固定折号。`evaluation/fold_support.csv` 列出每折训练支持量，`heldout_pairs.csv` 和 `heldout_replay.csv` 保存留出方向预测及推荐的同轮实测对照。
 - `evaluation/comparison.json` 保存共同 S 对上的分类结果、两类消融、留一队列压力检查和回放摘要。`config_deltas.csv` 保存逐配置的配对差。区间使用配置级自助重采样，技术失败单列，并另报将推荐缺成绩按失败计的前台达标率。
-- `evaluation/model/` 含所选模型、schema、参数和 sklearn 版本。训练程序在留出评估完成后用全开发集重拟合，再核对重载分数。
+- `evaluation/models/random-forest/` 含所选模型、schema、参数和 sklearn 版本。训练程序在留出评估完成后用全开发集重拟合，再核对重载分数。
 
 回放使用原始门槛，是同轮固定策略实测成绩的离线比较。它用于开发选型。部署需要另外验证独立负载与实际切换开销。
 
@@ -37,7 +37,7 @@ python3 -m unittest Agent.Model.test_model Agent.Model.test_pairwise
 from pathlib import Path
 from Agent.Model.predictor import PolicyPredictor
 
-predictor = PolicyPredictor.load(Path("Agent/Model/results/pairwise/evaluation/model"))
+predictor = PolicyPredictor.load(Path("Agent/Model/results/pairwise/evaluation/models/random-forest"))
 result = predictor.predict_policy(current_policy, samples, bounds=(start_ns, decision_ns))
 ```
 

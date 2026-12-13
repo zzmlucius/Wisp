@@ -6,10 +6,7 @@ import math
 from dataclasses import dataclass
 from itertools import zip_longest
 
-if __package__:
-    from .features import POLICIES, Sample, UnusableWindow, read_json
-else:
-    from features import POLICIES, Sample, UnusableWindow, read_json
+from ..features import POLICIES, Sample, UnusableWindow, read_json
 
 SCORES = ("avg_rps", "request_p99_us", "back_events_s")
 

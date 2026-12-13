@@ -11,6 +11,7 @@ from typing import Literal
 PolicyName = Literal["default", "scx_lavd", "scx_bpfland", "scx_rusty"]
 POLICIES: tuple[PolicyName, ...] = ("default", "scx_lavd", "scx_bpfland", "scx_rusty")
 MetricWindow = tuple[str, int, int]  # status, read start ns, read end ns
+INDICATOR_REGISTRY = Path(__file__).resolve().parents[1] / "Collector" / "Indicator.def"
 IDS = ("run_id", "config_id", "current_policy", "target_policy")
 OMITTED = {
     "disk_read_queue": "No block device in Finegraintest",

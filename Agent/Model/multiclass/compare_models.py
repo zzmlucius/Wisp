@@ -3,12 +3,8 @@ import argparse
 from pathlib import Path
 from statistics import mean
 
-if __package__:
-    from .features import IDS, read_json, write_json
-    from .records import read_csv
-else:
-    from features import IDS, read_json, write_json
-    from records import read_csv
+from ..features import IDS, read_json, write_json
+from ..data.records import read_csv
 
 METHODS = ("current", "decision-tree", "random-forest")
 
