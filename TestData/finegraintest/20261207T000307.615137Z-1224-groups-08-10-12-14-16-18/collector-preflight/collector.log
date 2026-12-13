@@ -1,4 +1,0 @@
-libbpf: prog 'record_wakeup': BPF program load failed: Operation not permitted
-libbpf: prog 'record_wakeup': failed to load: -1
-libbpf: failed to load object '/opt/Wisp/Agent/Collector/bench/build/scheduler.bpf.o'
-ready

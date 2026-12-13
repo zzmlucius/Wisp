@@ -18,6 +18,12 @@ finegrain-workload-status.jsonl
 /Bench/Compile/**/builds/
 
 # Exported test results and local measurement logs
+/TestData/
+/TestData.zip
+logs/
+*.log
+*.log.[0-9]*
+!**/tests/fixtures/**/*.log
 /Agent/Collector/result/
 /SUM/
 /daily_log/
