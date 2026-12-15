@@ -75,7 +75,7 @@ class Switcher:
 
         return self.apply(prediction)
 
-    def apply(self, prediction):
+    def apply(self, prediction, *, expires_ns=None):
         # Recheck the kernel after prediction, immediately before acting.
         if not self._still_current():
             return "stale"
@@ -100,6 +100,10 @@ class Switcher:
             return "stale"
         if target == self.policy:
             return "unchanged"
+
+        # Verification above can block while the scheduler supervisor responds.
+        if expires_ns is not None and monotonic_ns() > expires_ns:
+            return "expired"
 
         try:
             if self.controller.active:
