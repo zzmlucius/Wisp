@@ -49,6 +49,7 @@ class OnlineTest(unittest.TestCase):
         self.assertEqual(observe(14, 'scx_rusty'), 'wait_second')
         self.assertEqual(observe(15, 'scx_rusty'), 'ready')
         self.assertEqual(observe(16, 'default'), 'unchanged')
+        self.assertEqual(observe(16), 'discard')
         self.assertEqual(observe(17, delay=2*10**9), 'discard')
 
     def test_pairing(self):

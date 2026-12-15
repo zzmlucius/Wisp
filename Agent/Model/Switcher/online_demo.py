@@ -1,4 +1,4 @@
-'''Wisp 6389eee: short integration experiment; run from the Wisp root.'''
+'''Online decision loop and short integration experiment for Wisp.'''
 import argparse
 import csv
 import json
@@ -87,6 +87,9 @@ def prediction_error(pred):
     return None
 
 
+MAX_WINDOW_AGE_NS = 1_500_000_000
+
+
 class Gate:
     '''Experimental rule: two consecutive fresh windows and 10 seconds of residence.'''
     def __init__(self):
@@ -112,14 +115,14 @@ class Gate:
         start, end = prediction['window_start_ns'], prediction['window_end_ns']
         reply.update(window_start_ns=start, window_end_ns=end)
         if (not since <= start < end <= now
-                or now - end > 1_500_000_000 or (self.last_end is not None and end <= self.last_end)):
+                or now - end > MAX_WINDOW_AGE_NS or (self.last_end is not None and end <= self.last_end)):
             self.pending = None
             return 'discard', reply
         if target == current:
-            self.pending = None
+            self.pending, self.last_end = None, end
             return 'unchanged', reply
         consecutive = (self.pending == target and self.last_end is not None
-                       and end - self.last_end <= 1_500_000_000)
+                       and 500_000_000 <= end - self.last_end <= MAX_WINDOW_AGE_NS)
         self.pending, self.last_end = target, end
         if not consecutive:
             return 'wait_second', reply
@@ -130,19 +133,22 @@ def decide_online(folder, predictor, switcher, alive, mode, start):
     gate = Gate()
     hits = changes = 0
     switcher.samples.clear()
+    window_size = observation_schema(predictor)['window']['samples']
     with (folder / 'decisions.jsonl').open('x') as log:
         for sample in rows(folder, predictor, alive):
-            switcher.controller.verify(switcher.state)
             before, old_state = switcher.policy, switcher.state.copy()
             switcher.samples.append(sample)
             since = max(start, switcher.confirmed_ns)
             now = time.monotonic_ns()
-            if sample.timestamp_monotonic_ns <= since or now - sample.timestamp_monotonic_ns > 1_500_000_000:
+            if not since < sample.timestamp_monotonic_ns <= now or now - sample.timestamp_monotonic_ns > MAX_WINDOW_AGE_NS:
                 switcher.samples.clear()
                 gate = Gate()
                 continue
+            switcher.controller.verify(switcher.state)
             try:
-                pred = predictor.predict_policy(before, list(switcher.samples), bounds=(since, now))
+                # A broken latest window must not replay an older recommendation.
+                samples = list(switcher.samples)[-window_size:]
+                pred = predictor.predict_policy(before, samples, bounds=(since, now))
             except Exception as exc:
                 pred = dict(predicted_policy=None, reason='prediction_error: ' + str(exc))
             after_prediction = time.monotonic_ns()
@@ -152,7 +158,7 @@ def decide_online(folder, predictor, switcher, alive, mode, start):
                 if mode == 'observe':
                     action = 'would_switch'
                 elif alive():
-                    action = switcher.apply(pred)
+                    action = switcher.apply(pred, expires_ns=pred['window_end_ns'] + MAX_WINDOW_AGE_NS)
                     changes += int(action == 'switched')
                     gate = Gate()
                 else:
@@ -311,9 +317,12 @@ def main():
     parser.add_argument('--model', type=Path, help='Trusted Wisp model directory; required for prediction')
     parser.add_argument('--config', type=Path, default=Path('Bench/Mixbench/mixtest.json'))
     parser.add_argument('--rps', type=int, nargs='+', default=[250])
+    parser.add_argument('--allow-switch', action='store_true', help='Allow real kernel changes')
     args = parser.parse_args()
     if hasattr(os, 'getuid') and os.getuid() == 0:
         parser.error('Run the model and workloads as an ordinary user')
+    if (args.mode == 'auto' or args.mode in POLICIES[1:]) and not args.allow_switch:
+        parser.error('Changing the kernel scheduler requires --allow-switch')
     if args.mode == 'replay' and not args.attempt:
         parser.error('replay requires --attempt')
     predictor = None

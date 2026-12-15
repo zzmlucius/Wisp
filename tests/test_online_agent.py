@@ -79,16 +79,38 @@ class AgentTest(unittest.TestCase):
             agent.main(mock=self.predictor)
         self.assertEqual(caught.exception.code, 2)
 
-    def simulate(self, mode):
+    def test_experiment_also_requires_switch_opt_in(self):
+        for mode in ('auto', *self.predictor.targets[:-1]):
+            with self.subTest(mode=mode), patch('sys.argv', ['online_demo', mode]), \
+                    redirect_stderr(StringIO()) as output, self.assertRaises(SystemExit):
+                online_demo.main()
+            self.assertIn('--allow-switch', output.getvalue())
+
+    def simulate(self, mode, *, stall_on_tick=None, bad_tick=None):
         controller = Controller()
         clock = SimpleNamespace(now=NS)
         clock.monotonic_ns = lambda: clock.now
         def stream(*args):
             for second in range(2, 54):
                 clock.now = second * NS
-                yield sample(self.predictor, second)
+                tick = sample(self.predictor, second)
+                if second == bad_tick:
+                    tick = Sample(tick.timestamp_monotonic_ns, tick.dt_s, {}, {})
+                yield tick
         with patch.object(online_demo, 'time', clock), patch.object(online_demo, 'rows', stream), \
                 patch.object(switcher, 'monotonic_ns', clock.monotonic_ns), redirect_stdout(StringIO()):
+            verify = controller.verify
+
+            def slow_verify(state):
+                verify(state)
+                if stall_on_tick is not None and clock.now == stall_on_tick * NS:
+                    # On this tick, delay the second check, immediately before a switch.
+                    if slow_verify.seen:
+                        clock.now += 2 * NS
+                    slow_verify.seen = True
+
+            slow_verify.seen = False
+            controller.verify = slow_verify
             sw = switcher.Switcher(controller, self.out / 'scheduler.log')
             agent.decide_online(self.out, self.predictor, sw, lambda: True, mode, NS)
         events = [json.loads(line) for line in (self.out / 'decisions.jsonl').read_text().splitlines()]
@@ -166,6 +188,19 @@ class AgentTest(unittest.TestCase):
                 period = event['decision_ns']
         self.assertEqual(events[-1]['action'], 'unchanged')
         self.assertEqual(controller.state['state'], 'disabled')
+
+    def test_rechecks_expiration_after_kernel_verification(self):
+        controller, events = self.simulate('auto', stall_on_tick=11)
+        delayed = next(event for event in events if event['decision_ns'] == 11*NS)
+        self.assertEqual(delayed['action'], 'expired')
+        self.assertEqual(delayed['kernel'], delayed['before_kernel'])
+        self.assertIn('scx_lavd', controller.changed)
+
+    def test_unusable_latest_sample_does_not_replay_older_window(self):
+        _, events = self.simulate('auto', bad_tick=8)
+        result = next(event for event in events if event['sample_ns'] == 8*NS)
+        self.assertEqual(result['action'], 'no_recommendation')
+        self.assertIsNone(result['predicted_policy'])
 
     def test_collector_early_exit_stops_and_reports(self):
         col = Mock()
