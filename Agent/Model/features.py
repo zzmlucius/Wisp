@@ -18,6 +18,10 @@ OMITTED = {
     "disk_write_queue": "No block device in Finegraintest",
     "cpu_runqueue_max": "Runqueue probe is unverified",
 }
+CGROUP_METRICS = {
+    "fg_cpu_cores_used", "bg_cpu_cores_used", "fg_cpu_psi_some_pct", "bg_cpu_psi_some_pct",
+}
+PRESSURE_METRICS = {"cpu_usage_mean", "runnable_per_cpu", "cpu_psi_some_pct"} | CGROUP_METRICS
 WEIGHTED = {
     "cpu_usage_mean", "cpu_psi_some_pct", "context_switches_per_sec",
     "io_psi_some_pct", "fg_cpu_cores_used", "bg_cpu_cores_used",
@@ -68,7 +72,7 @@ def feature_schema(registry):
         "feature_names": [*names, *(f"policy_{policy}" for policy in POLICIES)],
         "metrics": metrics,
         "policy_order": list(POLICIES),
-        "excluded_metrics": OMITTED,
+        "excluded_metrics": OMITTED.copy(),
         "window": {
             "duration_s": 5, "samples": 5, "interval_ns": 1_000_000_000,
             "min_gap_s": 0.5, "max_gap_s": 1.5,
@@ -79,6 +83,22 @@ def feature_schema(registry):
         "missing": "skip observation on absent, nonfinite or non-ok selected metric, preserve zero",
         "percentile_note": "p90 and p95 are means of the individual sample percentile statistics",
     }
+
+
+def observation_contract(registry=INDICATOR_REGISTRY, *, include_cgroup=False, pressure_only=False):
+    """Project the Collector schema without changing feature order or policy encoding."""
+    obs = feature_schema(registry)
+    for name in sorted(obs["metrics"]):
+        if not include_cgroup and name in CGROUP_METRICS:
+            reason = "Requires matching workload cgroups"
+        elif pressure_only and name not in PRESSURE_METRICS:
+            reason = "Excluded from CPU pressure features"
+        else:
+            continue
+        del obs["metrics"][name]
+        obs["feature_names"].remove(name)
+        obs["excluded_metrics"][name] = reason
+    return obs
 
 
 def validate_schema(schema):

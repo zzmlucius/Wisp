@@ -1,4 +1,8 @@
-# Wisp 离线训练
+# Wisp 模型与策略映射
+
+比赛环境请先读[多调度器联合预测与切换收益](docs/JOINT.md)和[分组训练、映射与影子模式](docs/OUTCOMES.md)。已有的成对随机森林可以继续使用。下文的 Fedora 路径用于复现旧四分类实验。
+
+## 旧四分类训练
 
 在 Wisp 根目录运行。输入可以是 Finegraintest 合并归档、包含多个批次的结果目录，或单个 Mixbench 批次。每个批次需有 `summary.csv`、生效的 `mixtest.json`、快照和逐次采集数据。
 
@@ -17,7 +21,11 @@ python3 -m venv /tmp/wisp-model-venv
 | 路径 | 职责 |
 | --- | --- |
 | [`features.py`](features.py) | 定义采样结构、指标与特征顺序，从连续观测聚合特征向量 |
-| [`predictor.py`](predictor.py) | 加载模型和特征定义，对切换层提供 `predict_policy` |
+| [`predictor.py`](predictor.py) · [`scoring.py`](scoring.py) | 加载模型并提供 `score_actions` 和原有的 `predict_policy` |
+| [`data/evidence.py`](data/evidence.py) | 复用审计后的原始成绩和当前策略窗口 |
+| [`outcomes/`](outcomes/) | 联合预测、条件收益森林、压力检索与按配置留出验证 |
+| [`Switcher/mapping.py`](Switcher/mapping.py) | 选策、风险限制、平滑、连续确认与驻留 |
+| [`Switcher/online.py`](Switcher/online.py) · [`Switcher/switcher.py`](Switcher/switcher.py) | 在线观察、影子对照、执行前检查和失败恢复 |
 | [`data/records.py`](data/records.py) | 读取并校验原始测试成绩、实验配置和 Collector 采样 |
 | [`multiclass/prepare_dataset.py`](multiclass/prepare_dataset.py) | 为每个配置提取赢家标签与训练数据 |
 | [`multiclass/train_tree.py`](multiclass/train_tree.py) | 训练预测四种调度器之一的决策树或随机森林，按负载配置分折验证 |

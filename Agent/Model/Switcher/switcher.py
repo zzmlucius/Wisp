@@ -3,24 +3,28 @@ from collections.abc import Mapping
 from collections import deque
 from time import monotonic_ns
 
-from Bench.Compile.compilebench_runner.control import POLICIES
 from Bench.Compile.compilebench_runner.policy import PolicyError
+
+from ..features import POLICIES
+from .mapping import Gate, MappingConfig, MAX_WINDOW_AGE_NS, infer
 
 LOG = logging.getLogger(__name__)
 
 
 class Switcher:
-    def __init__(self, controller, log_path):
+    def __init__(self, controller, log_path, *, mapping=MappingConfig()):
         self.controller = controller
         self.log_path = log_path
         self.samples = deque(maxlen=10)
+        self.mapping = mapping
 
         state = controller.initial()
         if state["state"] != "disabled":
             raise PolicyError("Switcher's initial state must be default")
-        self._record("default", state)
+        self._record("default", state, initial=True)
 
-    def _record(self, policy, state):
+    def _record(self, policy, state, *, initial=False):
+        self.gate = Gate(self.mapping, initial=initial)
         self.policy = policy
         self.state = state
         self.confirmed_ns = monotonic_ns()
@@ -64,16 +68,17 @@ class Switcher:
             return "stale"
 
         try:
-            prediction = predictor.predict_policy(
-                self.policy,
-                list(self.samples),
-                bounds=(self.confirmed_ns, monotonic_ns()),
-            )
+            prediction = infer(predictor, self.policy, self.samples, (self.confirmed_ns, monotonic_ns()))
         except Exception:
+            self.gate.reset()
             LOG.exception("Policy prediction failed")
             return "prediction_error"
-
-        return self.apply(prediction)
+        if not self._still_current():
+            return "stale"
+        action, reply = self.gate.evaluate(prediction, self.policy, self.confirmed_ns, monotonic_ns())
+        if action != "ready":
+            return action
+        return self.apply(reply, expires_ns=reply["window_end_ns"] + MAX_WINDOW_AGE_NS)
 
     def apply(self, prediction, *, expires_ns=None):
         # Recheck the kernel after prediction, immediately before acting.
@@ -102,7 +107,10 @@ class Switcher:
             return "unchanged"
 
         # Verification above can block while the scheduler supervisor responds.
-        if expires_ns is not None and monotonic_ns() > expires_ns:
+        deadline = end + MAX_WINDOW_AGE_NS
+        if expires_ns is not None:
+            deadline = min(deadline, expires_ns)
+        if monotonic_ns() > deadline:
             return "expired"
 
         try:

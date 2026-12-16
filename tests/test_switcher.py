@@ -144,6 +144,26 @@ class SwitcherTests(unittest.TestCase):
         self.assertFalse(self.controller.selections)
         self.assertEqual(self.switcher.apply({'predicted_policy': 'unknown'}), 'invalid_policy')
 
+    def test_direct_decision_also_requires_two_fresh_windows(self):
+        predictor = Mock()
+        second = 10**9
+        self.now += 5*second
+        predictor.predict_policy.return_value = self.prediction("scx_lavd")
+        self.assertEqual(self.switcher.decide(predictor), "wait_second")
+        self.assertEqual(self.switcher.decide(predictor), "discard")
+        self.assertFalse(self.controller.selections)
+        for expected in ("wait_second", "switched"):
+            self.now += second
+            predictor.predict_policy.return_value = self.prediction("scx_lavd")
+            self.assertEqual(self.switcher.decide(predictor), expected)
+        self.assertEqual(self.controller.selections, ["scx_lavd"])
+
+    def test_expiry_is_enforced_even_if_caller_omits_deadline(self):
+        stale = self.prediction("scx_rusty")
+        self.now += 2*10**9
+        self.assertEqual(self.switcher.apply(stale), "expired")
+        self.assertFalse(self.controller.selections)
+
     def test_kernel_change_during_prediction_discards_result(self):
         prediction = self.prediction('scx_rusty')
         def predict(*args, **kwargs):

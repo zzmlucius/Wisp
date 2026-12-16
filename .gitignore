@@ -2,6 +2,12 @@
 __pycache__/
 *.pyc
 
+# Local test runner caches and coverage reports
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
 # Generated benchmark sources, builds and records
 bench/
 results/
@@ -20,6 +26,15 @@ finegrain-workload-status.jsonl
 # Exported test results and local measurement logs
 /TestData/
 /TestData.zip
+/night1.*/
+/output/queues/
+/output/check/
+/output/status.json
+/output/summary.txt
+/docs/wisp_review/guest-*.txt
+/docs/wisp_review/grouped.txt
+/docs/wisp_review/openeuler.txt
+/docs/wisp_review/replay.txt
 logs/
 *.log
 *.log.[0-9]*
@@ -33,5 +48,6 @@ logs/
 compiletest.json
 hacktest.json
 mixtest.json
+/Bench/Mixbench/mixtest.vm.json
 schtest.json
 *.input.json

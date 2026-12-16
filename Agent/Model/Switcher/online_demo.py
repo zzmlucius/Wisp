@@ -1,8 +1,6 @@
 '''Online decision loop and short integration experiment for Wisp.'''
 import argparse
-import csv
 import json
-import math
 import os
 import subprocess
 import sys
@@ -10,172 +8,25 @@ import time
 from contextlib import ExitStack
 from pathlib import Path
 
-from Agent.Model.features import POLICIES, Sample, read_json
+from Agent.Model.features import POLICIES, read_json
 from Agent.Model.predictor import PolicyPredictor
-from Agent.Model.data.records import number, observation
+from Agent.Model.sampling import INTERVALS_MS, check_interval
+from Agent.Model.data.records import observation
+from Agent.Model.Switcher.mapping import Gate, MappingConfig, select
+from Agent.Model.Switcher.online import check_environment, decide_online, observation_schema, rows
 
 
-def observation_schema(predictor):
-    return predictor.schema.get('observation', predictor.schema)
-
-
-def replay(path, predictor):
+def replay(path, predictor, mapping=None):
     if path.name not in POLICIES:
         raise ValueError('Choose run-NNN/<policy>, e.g. run-001/default')
     samples, bounds = observation(path, observation_schema(predictor))
-    result = predictor.predict_policy(path.name, samples, bounds=bounds)
+    if mapping is None:
+        result = predictor.predict_policy(path.name, samples, bounds=bounds)
+    else:
+        result = select(predictor.score_actions(path.name, samples, bounds=bounds), mapping)
     print('samples:', len(samples), 'current:', path.name, 'prediction:', result)
     if result['predicted_policy'] is None:
         raise SystemExit('No usable prediction: check the sample interval and missing metrics.')
-
-
-def rows(folder, predictor, alive):
-    # The schema is ready at startup, but the batch summary is only available on exit.
-    meta = read_json(folder / 'workload-meta.json')
-    schema = observation_schema(predictor)
-    if meta['clock'] != 'CLOCK_MONOTONIC' or meta['interval_ns'] != schema['window']['interval_ns']:
-        raise ValueError('Collector clock or interval differs from the model')
-    columns = {item['name']: item for item in meta['columns']}
-    for name, spec in schema['metrics'].items():
-        if any(columns[name][key] != spec[key] for key in ('unit', 'scope', 'source')):
-            raise ValueError('Incompatible metric: ' + name)
-    with (folder / 'workload.csv').open() as data, (folder / 'workload-status.jsonl').open() as status:
-        if next(csv.reader([data.readline()])) != ['timestamp_monotonic_ns', 'dt_s', *columns]:
-            raise ValueError('Collector header mismatch')
-        previous = 0
-        deadline = time.monotonic() + 5
-        while alive():
-            offsets = data.tell(), status.tell()
-            line, detail = data.readline(), status.readline()
-            if not line.endswith('\n') or not detail.endswith('\n'):
-                data.seek(offsets[0])
-                status.seek(offsets[1])
-                if time.monotonic() > deadline:
-                    raise RuntimeError('No complete sample for 5 s; check collector.log')
-                time.sleep(0.05)
-                continue
-            stamp, dt, *values = next(csv.reader([line]))
-            stamp, detail = int(stamp), json.loads(detail)
-            if stamp != detail['timestamp_monotonic_ns'] or stamp <= previous:
-                raise ValueError('Unpaired or unordered Collector records')
-            previous = stamp
-            yield Sample(stamp, float(dt), dict(zip(columns, map(number, values), strict=True)),
-                         dict(zip(columns, detail['indicators'], strict=True)))
-            deadline = time.monotonic() + 5
-
-
-def prediction_error(pred):
-    """Validate the model's reply before using it for decisions or logging."""
-    if not isinstance(pred, dict) or 'predicted_policy' not in pred:
-        return 'expected a dictionary with predicted_policy'
-    target = pred['predicted_policy']
-    if target is not None:
-        if not isinstance(target, str) or target not in POLICIES:
-            return 'unknown policy'
-        start, end = pred.get('window_start_ns'), pred.get('window_end_ns')
-        if type(start) is not int or type(end) is not int or not 0 <= start < end:
-            return 'invalid or missing window timestamps'
-    if 'reason' in pred and not isinstance(pred['reason'], str):
-        return 'invalid reason'
-    scores = pred.get('scores', {})
-    if not isinstance(scores, dict) or any(
-        not isinstance(k, str) or (v is not None and not (
-            type(v) in (int, float) and 0 <= v <= 1 and math.isfinite(v)))
-        for k, v in scores.items()
-    ):
-        return 'invalid scores'
-    return None
-
-
-MAX_WINDOW_AGE_NS = 1_500_000_000
-
-
-class Gate:
-    '''Experimental rule: two consecutive fresh windows and 10 seconds of residence.'''
-    def __init__(self):
-        self.pending = self.last_end = None
-
-    def check(self, prediction, current, since, now):
-        return self.evaluate(prediction, current, since, now)[0]
-
-    def evaluate(self, prediction, current, since, now):
-        """Return the action and a safe v1 reply, never the raw model dictionary."""
-        error = prediction_error(prediction)
-        if error:
-            self.pending = None
-            return 'discard', dict(predicted_policy=None, reason='invalid_prediction: ' + error)
-        target = prediction['predicted_policy']
-        reply = {'predicted_policy': target}
-        for key in ('reason', 'scores'):
-            if key in prediction:
-                reply[key] = prediction[key]
-        if target is None:
-            self.pending = None
-            return 'no_recommendation', reply
-        start, end = prediction['window_start_ns'], prediction['window_end_ns']
-        reply.update(window_start_ns=start, window_end_ns=end)
-        if (not since <= start < end <= now
-                or now - end > MAX_WINDOW_AGE_NS or (self.last_end is not None and end <= self.last_end)):
-            self.pending = None
-            return 'discard', reply
-        if target == current:
-            self.pending, self.last_end = None, end
-            return 'unchanged', reply
-        consecutive = (self.pending == target and self.last_end is not None
-                       and 500_000_000 <= end - self.last_end <= MAX_WINDOW_AGE_NS)
-        self.pending, self.last_end = target, end
-        if not consecutive:
-            return 'wait_second', reply
-        return ('ready' if now - since >= 10_000_000_000 else 'cooldown'), reply
-
-
-def decide_online(folder, predictor, switcher, alive, mode, start):
-    gate = Gate()
-    hits = changes = 0
-    switcher.samples.clear()
-    window_size = observation_schema(predictor)['window']['samples']
-    with (folder / 'decisions.jsonl').open('x') as log:
-        for sample in rows(folder, predictor, alive):
-            before, old_state = switcher.policy, switcher.state.copy()
-            switcher.samples.append(sample)
-            since = max(start, switcher.confirmed_ns)
-            now = time.monotonic_ns()
-            if not since < sample.timestamp_monotonic_ns <= now or now - sample.timestamp_monotonic_ns > MAX_WINDOW_AGE_NS:
-                switcher.samples.clear()
-                gate = Gate()
-                continue
-            switcher.controller.verify(switcher.state)
-            try:
-                # A broken latest window must not replay an older recommendation.
-                samples = list(switcher.samples)[-window_size:]
-                pred = predictor.predict_policy(before, samples, bounds=(since, now))
-            except Exception as exc:
-                pred = dict(predicted_policy=None, reason='prediction_error: ' + str(exc))
-            after_prediction = time.monotonic_ns()
-            action, pred = gate.evaluate(pred, before, since, after_prediction)
-            hits += int(action != 'discard' and pred['predicted_policy'] is not None)
-            if action == 'ready':
-                if mode == 'observe':
-                    action = 'would_switch'
-                elif alive():
-                    action = switcher.apply(pred, expires_ns=pred['window_end_ns'] + MAX_WINDOW_AGE_NS)
-                    changes += int(action == 'switched')
-                    gate = Gate()
-                else:
-                    break
-            finished = time.monotonic_ns()
-            event = dict(sample_ns=sample.timestamp_monotonic_ns, decision_ns=now,
-                         current=before, **pred, action=action, after=switcher.policy,
-                         before_kernel=old_state, kernel=switcher.controller.snapshot(),
-                         predict_ms=(after_prediction-now)/1e6,
-                         apply_ms=(finished-after_prediction)/1e6 if action in ('switched', 'fallback') else None)
-            print(json.dumps(event), file=log, flush=True)
-            print(before, '->', pred['predicted_policy'], action, pred.get('reason', ''), flush=True)
-            if action in ('stale', 'fallback', 'invalid_prediction', 'invalid_policy'):
-                raise RuntimeError('Stopped after ' + action + '; inspect decisions.jsonl')
-    print('recommendations:', hits, 'switches:', changes)
-    if not hits:
-        raise RuntimeError('No usable prediction in this phase; inspect decisions.jsonl')
 
 
 def stop_child(child):
@@ -276,6 +127,10 @@ def live(args, predictor):
     root.mkdir(parents=True)
     print('Results:', root, flush=True)
     phases = [configuration.load_config(args.config, rps=rps) for rps in args.rps]
+    if predictor is not None:
+        check_interval(observation_schema(predictor), args.sample_interval_ms * 10**6)
+        for phase in phases:
+            check_environment(predictor, phase['cpus'], automatic=args.mode == 'auto')
     obj = collector.SOURCE / 'bench/build/scheduler.bpf.o'
     binary = obj.parent / 'libbpf/wisp-collector'
     if not obj.is_file() or not binary.is_file():
@@ -297,10 +152,11 @@ def live(args, predictor):
             state = controller.select(args.mode, root / 'scheduler.log')
             switcher = SimpleNamespace(controller=controller, state=state)
         else:
-            switcher = Switcher(controller, root / 'scheduler.log')
+            switcher = Switcher(controller, root / 'scheduler.log', mapping=args.mapping or MappingConfig())
         for index, cfg in enumerate(phases, 1):
-            cfg.update(sample_interval_s=1, collector=dict(binary=str(binary), bpf_object=str(obj),
-                                                          authorized=True, runqueue_verified=False))
+            cfg.update(sample_interval_s=args.sample_interval_ms / 1000,
+                       collector=dict(binary=str(binary), bpf_object=str(obj),
+                                      authorized=True, runqueue_verified=False))
             print('Phase', index, 'RPS:', cfg['rps'], 'CPUs:', cfg['cpus'], flush=True)
             run_phase(root / f'phase-{index:02d}', cfg, predictor, switcher, interrupts, args.mode)
     final = Scheduler().initial()
@@ -317,6 +173,8 @@ def main():
     parser.add_argument('--model', type=Path, help='Trusted Wisp model directory; required for prediction')
     parser.add_argument('--config', type=Path, default=Path('Bench/Mixbench/mixtest.json'))
     parser.add_argument('--rps', type=int, nargs='+', default=[250])
+    parser.add_argument('--mapping', type=Path, help='JSON settings for action scoring models')
+    parser.add_argument('--sample-interval-ms', type=int, choices=INTERVALS_MS, default=1000)
     parser.add_argument('--allow-switch', action='store_true', help='Allow real kernel changes')
     args = parser.parse_args()
     if hasattr(os, 'getuid') and os.getuid() == 0:
@@ -332,8 +190,12 @@ def main():
         predictor = PolicyPredictor.load(args.model)
         print('Model:', predictor.model_name, 'task:', predictor.schema.get('task', 'multiclass'),
               'metrics:', len(observation_schema(predictor)['metrics']), flush=True)
+    if args.mapping:
+        if not hasattr(predictor, 'score_actions'):
+            parser.error('--mapping requires a scoring model')
+        args.mapping = MappingConfig(**read_json(args.mapping))
     if args.mode == 'replay':
-        replay(args.attempt, predictor)
+        replay(args.attempt, predictor, args.mapping)
     else:
         live(args, predictor)
 

@@ -2,7 +2,9 @@
 
 Workload-Informed Scheduling Policy
 
-Wisp 通过基准测试比较 Linux 调度器在不同负载下的表现，并用 Collector 采集供模型使用的系统负载向量。当前仓库提供测试与采集入口。
+Wisp 用 Collector 观测系统负载，在用户态评估调度策略，由映射层决定保持或切换，执行前核验 sched_ext 状态。比赛环境采用 openEuler 24.03 LTS SP3、6.18.66-wisp618。
+
+[联合预测与净收益](Agent/Model/docs/JOINT.md) · [训练与影子模式](Agent/Model/docs/OUTCOMES.md) · [在线 Agent](Agent/main.py) · [模型目录](Agent/Model/README.md) · [Wisp 环境](docs/openeuler-sp3-wisp618/README.md)
 
 ## Mixbench
 
@@ -23,6 +25,8 @@ Mixbench 同时运行前台 schbench 和后台 sysbench CPU。前台按固定 RP
 ## Finegraintest
 
 比赛用虚拟机的完整配置、启动参数和已核验的复现步骤见 [openEuler SP3 + Linux 6.18.66 复现手册](docs/openeuler-sp3-wisp618/README.md)。
+
+Wisp 内核的新一轮测试见[分阶段实验](Tests/STAGED.md)。先用约 43 分钟复测异常档位，再按粗测结果选择细测中心，保留独立的未见线程组合验证泛化。
 
 [Finegraintest.py](Tests/Finegraintest.py) 复用本机 Mixbench 配置，对前台线程、后台线程和目标 RPS 做全组合测试。除表中覆盖项外，其余负载参数与判定规则继承 Mixbench。入口和队列模块的分工见 [Tests 目录说明](Tests/README.md)。
 

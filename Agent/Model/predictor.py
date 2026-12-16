@@ -15,6 +15,8 @@ class Recommendation(TypedDict):
     predicted_policy: PolicyName
     window_start_ns: int
     window_end_ns: int
+    raw_scores: NotRequired[dict[str, float | None]]
+    gains: NotRequired[dict[str, dict[str, float | None] | None]]
     scores: NotRequired[dict[str, float | None]]
     reason: NotRequired[str]
 
@@ -49,10 +51,27 @@ class PolicyPredictor:
         if metadata["scikit_learn_version"] != sklearn.__version__:
             raise ValueError(f"Model requires scikit-learn {metadata['scikit_learn_version']}")
         name = metadata.get("model_name", "decision-tree")
+        backend = {"joint-lightgbm": "lightgbm", "joint-xgboost": "xgboost"}.get(name)
+        if backend:
+            from importlib import import_module
+
+            try:
+                version = import_module(backend).__version__
+            except ImportError as exc:
+                raise ValueError("Install Agent/Model/requirements-boost.txt for this artifact") from exc
+            if metadata.get("backend_version") != version:
+                raise ValueError(f"Model requires {backend} {metadata.get('backend_version')}")
         model = joblib.load(directory / "model.joblib")
         schema = read_json(directory / "feature_schema.json")
-        if metadata.get("task") == "pairwise":
+        task = metadata.get("task", "multiclass")
+        if task != schema.get("task", "multiclass"):
+            raise ValueError("Model task and schema disagree")
+        if task == "outcomes":
+            return OutcomePredictor(model, schema, name, metadata)
+        if task == "pairwise":
             return PairwisePolicyPredictor(model, schema, name, metadata["supported_combinations"])
+        if task != "multiclass":
+            raise ValueError(f"Unknown model task: {task}")
         return cls(model, schema, name)
 
     @classmethod
@@ -92,7 +111,36 @@ class PolicyPredictor:
                 "window_start_ns": start, "window_end_ns": end}
 
 
-class PairwisePolicyPredictor(PolicyPredictor):
+class ActionPredictor(PolicyPredictor):
+    """Scoring API for live mapping, plus a stateless v1 compatibility adapter."""
+
+    def score_actions(self, current_policy, samples, *, bounds=None):
+        from .scoring import ScoredWindow
+
+        if bounds is not None and not 0 <= bounds[0] < bounds[1]:
+            raise ValueError("Prediction bounds must satisfy 0 <= start_ns < decision_ns")
+        obs = self.schema["observation"]
+        vector, (start, end) = window_vector(current_policy, samples, obs, bounds=bounds,
+                                             skip_unusable=True)
+        return ScoredWindow(current_policy, start, end, self.schema["task"],
+                            self.scores_for_vector(current_policy, vector),
+                            shared_hold=getattr(self.model, "shared_hold", False))
+
+    def predict_policy(self, current_policy, samples, *, bounds=None) -> PredictionResult:
+        from .Switcher.mapping import select
+
+        try:
+            window = self.score_actions(current_policy, samples, bounds=bounds)
+        except UnusableWindow as exc:
+            return {"predicted_policy": None, "reason": str(exc),
+                    "scores": dict.fromkeys(p for p in POLICIES if p != current_policy)}
+        reply = select(window)
+        if window.shared_hold:
+            reply["raw_scores"] = window.policy_scores()
+        return reply
+
+
+class PairwisePolicyPredictor(ActionPredictor):
     """Use one current observation to score all supported candidate policies."""
 
     def __init__(self, model, schema, model_name, supported):
@@ -111,18 +159,23 @@ class PairwisePolicyPredictor(PolicyPredictor):
 
         return model_scores(self.model, self.supported, current_policy, vector)
 
-    def predict_policy(self, current_policy, samples, *, bounds=None) -> PredictionResult:
-        from .pairwise.rules import recommendation
 
-        if bounds is not None and not 0 <= bounds[0] < bounds[1]:
-            raise ValueError("Prediction bounds must satisfy 0 <= start_ns < decision_ns")
-        try:
-            vector, (start, end) = window_vector(current_policy, samples, self.schema["observation"],
-                                                 bounds=bounds, skip_unusable=True)
-        except UnusableWindow as exc:
-            return {"predicted_policy": None, "reason": str(exc),
-                    "scores": dict.fromkeys(p for p in POLICIES if p != current_policy)}
-        scores = self.scores_for_vector(current_policy, vector)
-        policy, reason = recommendation(current_policy, scores)
-        return {"predicted_policy": policy, "window_start_ns": start, "window_end_ns": end,
-                "scores": scores, "reason": reason}
+class OutcomePredictor(ActionPredictor):
+    def __init__(self, model, schema, name, metadata):
+        from .features import observation_contract
+        from .outcomes.models import MODELS
+
+        obs = schema["observation"]
+        validate_schema(obs)
+        if (schema["version"] != 1 or schema["task"] != "outcomes"
+                or name not in MODELS or not isinstance(model, MODELS[name])
+                or model.names != obs["feature_names"]
+                or metadata["view"] not in ("main", "cgroup") or metadata["features"] not in ("full", "pressure")
+                or obs != observation_contract(include_cgroup=metadata["view"] == "cgroup",
+                                               pressure_only=metadata["features"] == "pressure")):
+            raise ValueError("Incompatible outcome model or observation schema")
+        self.model, self.schema, self.model_name = model, schema, name
+        self.environment = metadata["environment"]
+
+    def scores_for_vector(self, current_policy, vector):
+        return self.model.score_many([current_policy], [vector])[0]

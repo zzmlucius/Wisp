@@ -15,7 +15,8 @@ from ..features import POLICIES, read_json, write_json
 from .rules import (D, SWITCH_THRESHOLD, candidate_vector, eligible, excess, recommendation,
                        validate_pair_schema)
 from ..predictor import PolicyPredictor
-from .prepare_pairwise import DECIMALS, parse_number, write_table
+from .prepare_pairwise import write_table
+from ..data.evidence import load_features, read_evidence
 from ..data.records import read_csv
 from ..multiclass.train_tree import FOREST_PARAMS, MODEL_PARAMS
 
@@ -73,15 +74,6 @@ def policy_only(rows):
         totals[combo] += weight
         wins[combo] += int(r["candidate_better"]) * weight
     return {key: wins[key] / total for key, total in totals.items()}
-
-
-def load_features(path, names):
-    rows = read_csv(path)
-    for r in rows:
-        r["vector"] = [float(r[name]) for name in names]
-        if not np.isfinite(r["vector"]).all():
-            raise ValueError(f"{path}: nonfinite features")
-    return rows
 
 
 def fixed_policy(rows):
@@ -227,17 +219,6 @@ def export_replay(path, rows):
     write_table(path, [{**r, "scores": json.dumps(r["scores"], sort_keys=True)} for r in rows])
 
 
-def read_evidence(path):
-    rows = read_csv(path / "run_evidence.csv")
-    for r in rows:
-        r["round"] = int(r["round"])
-        for k in DECIMALS:
-            r[k] = parse_number(r[k])
-        r["technical_valid"] = r["technical_valid"] == "True"
-        r["strict_front_met"] = {"True": True, "False": False, "": None}[r["strict_front_met"]]
-    return {r["run_id"]: r for r in rows}
-
-
 def train(dataset, output, legacy=None):
     dataset, output = dataset.resolve(), output.resolve()
     if output.is_relative_to(dataset) or dataset.is_relative_to(output):
@@ -255,6 +236,8 @@ def train(dataset, output, legacy=None):
     observed = {(r["config_id"], r["batch_id"], r["round"], r["scheduler"]): r for r in evidence.values()}
     pairs = load_features(dataset / "main" / "pairs.csv", schema["feature_names"])
     main = [r for r in pairs if r["case"] == "mixed"]
+    if not main:
+        raise ValueError("No mixed pairwise winners. Repeat the same configurations or train an outcome model.")
     front = [r for r in pairs if r["case"] == "front"]
     cgroup = load_features(dataset / "cgroup" / "pairs.csv", cgroup_schema["feature_names"])
     all_windows = load_features(dataset / "main" / "windows.csv", schema["observation"]["feature_names"])

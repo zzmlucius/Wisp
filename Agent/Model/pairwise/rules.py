@@ -3,16 +3,13 @@ from collections import Counter
 from decimal import Decimal
 from itertools import combinations
 
-from ..features import POLICIES, feature_schema, validate_schema
+from ..features import CGROUP_METRICS, POLICIES, observation_contract, validate_schema
 
 D = Decimal
 BACK_MARGIN = D("0.05")
 RPS_EXCESS_GAP = D("0.02")
 LATENCY_EXCESS_GAP = D("0.05")
 SWITCH_THRESHOLD = 0.65
-CGROUP_METRICS = {
-    "fg_cpu_cores_used", "bg_cpu_cores_used", "fg_cpu_psi_some_pct", "bg_cpu_psi_some_pct",
-}
 PAIRS = tuple(combinations(POLICIES, 2))
 
 
@@ -104,12 +101,7 @@ def label(round_votes, pair, case):
 
 
 def pair_schema(registry, *, include_cgroup=False):
-    observation = feature_schema(registry)
-    if not include_cgroup:
-        observation["metrics"] = {k: v for k, v in observation["metrics"].items() if k not in CGROUP_METRICS}
-        observation["feature_names"] = [k for k in observation["feature_names"] if k not in CGROUP_METRICS]
-        observation["excluded_metrics"] = {**observation["excluded_metrics"],
-                                           **dict.fromkeys(sorted(CGROUP_METRICS), "Requires matching workload cgroups")}
+    observation = observation_contract(registry, include_cgroup=include_cgroup)
     return {"version": 1, "task": "pairwise", "observation": observation,
             "feature_names": [*observation["feature_names"], *(f"candidate_{p}" for p in POLICIES)],
             "switch_threshold": SWITCH_THRESHOLD}

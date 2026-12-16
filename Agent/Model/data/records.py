@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from itertools import zip_longest
 
 from ..features import POLICIES, Sample, UnusableWindow, read_json
+from ..sampling import check_interval, model_samples
 
 SCORES = ("avg_rps", "request_p99_us", "back_events_s")
 
@@ -148,9 +149,12 @@ def observation(path, schema, *, execution_bounds=None):
         raise UnusableWindow("missing or ambiguous collector metadata")
     prefix = prefixes[0]
     meta = read_json(path / f"{prefix}-meta.json")
-    if (meta["collection"]["status"] != "complete"
-            or meta["interval_ns"] != schema["window"]["interval_ns"]):
-        raise UnusableWindow("collector incomplete or sampling interval differs from schema")
+    if meta["collection"]["status"] != "complete":
+        raise UnusableWindow("collector incomplete")
+    try:
+        check_interval(schema, meta["interval_ns"])
+    except ValueError as exc:
+        raise UnusableWindow("sampling interval differs from schema") from exc
     bounds = meta["joint_process_window_ns"]
     reported_bounds = bounds["start"], bounds["end"]
     if execution_bounds is not None:
@@ -179,4 +183,4 @@ def observation(path, schema, *, execution_bounds=None):
             samples.append(Sample(status["timestamp_monotonic_ns"], dt if dt is not None else math.nan,
                                   {name: number(record[name]) for name in names},
                                   dict(zip(names, status["indicators"], strict=True))))
-    return samples, reported_bounds
+    return list(model_samples(samples, meta["interval_ns"], schema["metrics"])), reported_bounds

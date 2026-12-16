@@ -2,6 +2,8 @@
 
 接口版本为 `Agent.Model.predictor.PREDICTION_API_VERSION == 1`。这是同进程的 Python 接口。切换层接收模型推荐，负责将逻辑策略名映射到本机执行方式并核验内核状态。
 
+新在线入口使用[窗口评分与映射](OUTCOMES.md)。成对模型和分组结果模型提供 `score_actions`。下文的 `predict_policy` 保留为单窗口兼容接口，未经过跨窗口滤波、连续确认或驻留检查。自动执行请走 `decide_online` 或 `Switcher.decide`。
+
 ## 调用方式
 
 ```python

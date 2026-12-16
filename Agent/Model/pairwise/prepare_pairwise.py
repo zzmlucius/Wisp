@@ -1,7 +1,6 @@
 """Audit TestData, derive preferences and export pairwise training evidence."""
 import argparse
 from collections import Counter, defaultdict
-from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
@@ -10,27 +9,11 @@ import random
 from ..features import INDICATOR_REGISTRY, POLICIES, UnusableWindow, read_json, window_vector, write_json
 from .rules import (BACK_MARGIN, D, PAIRS, candidate_vector, eligible, excess, front_met,
                        label, pair_schema, vote)
+from ..data.evidence import DECIMALS, boolean, parse_number
 from ..data.records import observation, read_csv, write_csv
 
-DECIMALS = ("target_rps", "actual_rps", "request_p99_us", "back_events_s",
-            "latency_limit_us", "rps_tolerance")
 SUMMARY_FIELDS = {"actual_rps": "avg_rps", "request_p99_us": "request_p99_us",
                   "back_events_s": "back_events_s"}
-
-
-def parse_number(value):
-    if value in ("", None):
-        return None
-    n = Decimal(str(value))
-    if not n.is_finite() or n < 0:
-        raise ValueError(f"Invalid measurement: {value}")
-    return n
-
-
-def boolean(value):
-    if value not in ("True", "False"):
-        raise ValueError(f"Invalid boolean: {value}")
-    return value == "True"
 
 
 def relative(root, value):
@@ -78,9 +61,12 @@ def batch_configuration(batch):
     return cfg, config, scores
 
 
-def read_attempts(root):
+def read_attempts(root, *, rows=None):
+    """Audit the archive index or a candidate index before it is saved."""
     configs, attempts, batches, seen_ids, matched_rows = {}, {}, {}, set(), defaultdict(set)
-    for raw in read_csv(root / "round-results.csv"):
+    if rows is None:
+        rows = read_csv(root / "round-results.csv")
+    for raw in rows:
         run_id = raw["run_id"]
         path = relative(root, run_id)
         policy, number = raw["scheduler"], int(raw["round"])
@@ -342,7 +328,12 @@ def prepare(root, output):
         prefix = output / name
         prefix.mkdir(exist_ok=True)
         write_json(prefix / "feature_schema.json", schema)
-        write_table(prefix / "pairs.csv", rows)
+        # A single block can supervise action outcomes before repeated votes
+        # establish any stable pairwise winners. Keep a valid empty CSV then.
+        pair_fields = ["config_id", "case", "tier", "pair_a", "pair_b", "winner", "run_id",
+                       "queue", "round", "current_policy", "candidate_policy", "candidate_better",
+                       *schema["feature_names"]]
+        write_csv(prefix / "pairs.csv", pair_fields, rows)
         window_rows = []
         for run_id, vector in vectors[name].items():
             row = attempts[run_id]

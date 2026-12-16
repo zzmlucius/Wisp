@@ -94,11 +94,11 @@ def batches(root):
     return {p.parent for p in root.glob('*/metadata.json')}
 
 
-def can_continue(code, metadata):
+def can_continue(code, metadata, rounds=ROUNDS_PER_BATCH):
     # valid=False (including request-p99 excess) must not discard later RPS groups.
     return (code in (0, 1) and not metadata.get('fatal_error')
             and metadata.get('status') in ('completed', 'failed')
-            and len(metadata.get('attempts', [])) == 12
+            and len(metadata.get('attempts', [])) == rounds * len(POLICIES)
             and metadata.get('final_scheduler', {}).get('state') == 'disabled'
             and metadata.get('scheduler_controller', {}).get('status') == 'closed'
             and metadata.get('scheduler_controller', {}).get('exit_code') == 0)
@@ -171,17 +171,18 @@ class DesktopGuard:
         self.close()
 
 
-def preflight(jobs, directory, *, label='Finegraintest.py', batch_rest_s, extra_files=(), headless=False):
+def preflight(jobs, directory, *, label='Finegraintest.py', batch_rest_s, extra_files=(), headless=False,
+              rounds=ROUNDS_PER_BATCH):
     if not shutil.which('sudo') or not shutil.which('systemd-inhibit'):
         raise RuntimeError('需要 sudo 和 systemd-inhibit')
     initial = Scheduler().initial()
     if initial['state'] != 'disabled':
         raise RuntimeError(f'请先停止外部 scx 调度器，再运行 {label}')
     Scheduler().verify(initial, os.getpid())
-    attempts_per_batch = ROUNDS_PER_BATCH * len(POLICIES)
+    attempts_per_batch = rounds * len(POLICIES)
     workload_seconds = sum(j['config']['runtime_s'] + j['config']['cooldown_s'] for j in jobs)
     report = {'status': 'checking', 'queue': label, 'machine': machine_info(), 'native_commands': {},
-              'rounds_per_scheduler': ROUNDS_PER_BATCH, 'batch_count': len(jobs), 'attempt_count': len(jobs) * attempts_per_batch,
+              'rounds_per_scheduler': rounds, 'batch_count': len(jobs), 'attempt_count': len(jobs) * attempts_per_batch,
               'cooldown_s': jobs[0]['config']['cooldown_s'], 'batch_rest_s': batch_rest_s,
               'minimum_time_s': attempts_per_batch * workload_seconds + (len(jobs) - 1) * batch_rest_s,
               'frozen_files': {}}
@@ -270,6 +271,7 @@ def scheduler_preflight(cfg, directory, interrupts):
 
 def run_queue(jobs, directory, authorization, guard, report, interrupts):
     batch_rest_s = report['batch_rest_s']
+    rounds = report.get('rounds_per_scheduler', ROUNDS_PER_BATCH)
     status = {'status': 'running', 'started_utc': stamp(), 'inhibition': guard.info,
               'jobs': [{'name': j['name'], 'command': j['command'], 'config_file': j['config_file'],
                         'status': 'pending'} for j in jobs]}
@@ -305,7 +307,7 @@ def run_queue(jobs, directory, authorization, guard, report, interrupts):
             try:
                 with batch_log(directory / record['log']):
                     code = mixed.experiment(
-                        job['config'], interrupts=interrupts, rounds=ROUNDS_PER_BATCH,
+                        job['config'], interrupts=interrupts, rounds=rounds,
                         on_round_start=lambda run, rounds: show_round(run, rounds, '开始'),
                         on_round_complete=lambda run, rounds: show_round(run, rounds, '完成'))
             finally:
@@ -317,7 +319,7 @@ def run_queue(jobs, directory, authorization, guard, report, interrupts):
                 record['status'] = 'interrupted'
                 raise KeyboardInterrupt
             metadata = json.loads((created[0] / 'metadata.json').read_text()) if len(created) == 1 else {}
-            if not can_continue(code, metadata):
+            if not can_continue(code, metadata, rounds):
                 raise RuntimeError(job['name'] + ' 未完整完成或调度器收尾异常；见本批日志')
             record['status'] = 'completed' if code == 0 else 'completed_with_invalid_results'
             write_status(path, status)

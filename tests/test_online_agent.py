@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 
 from Agent import main as agent
 from Agent.Model.features import Sample, write_json
-from Agent.Model.Switcher import online_demo, switcher
+from Agent.Model.Switcher import online, online_demo, switcher
 from Bench.Compile.compilebench_runner.interrupts import Interrupts
 from mock_predictor import MockPredictor
 
@@ -68,6 +68,18 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(result['window_start_ns'], NS)
         self.assertEqual(result['predicted_policy'], 'scx_lavd')
 
+    def test_automatic_mode_checks_training_kernel_and_cpus(self):
+        self.predictor.environment = dict(kernel="6.18.66-wisp618", cpus=[0, 1])
+        with patch.object(online.os, "uname", return_value=SimpleNamespace(release="6.18.66-wisp618")):
+            online.check_environment(self.predictor, [0, 1], automatic=True)
+            with self.assertRaises(ValueError):
+                online.check_environment(self.predictor, [0], automatic=True)
+        with patch.object(online.os, "uname", return_value=SimpleNamespace(release="unknown")):
+            with self.assertRaises(ValueError):
+                online.check_environment(self.predictor, [0, 1], automatic=True)
+            with redirect_stdout(StringIO()):
+                online.check_environment(self.predictor, [0, 1], automatic=False)
+
     def test_reject_cgroup_model(self):
         self.predictor.schema['observation']['metrics']['fg_cpu_cores_used'] = {}
         with self.assertRaisesRegex(ValueError, 'cgroups'):
@@ -86,18 +98,18 @@ class AgentTest(unittest.TestCase):
                 online_demo.main()
             self.assertIn('--allow-switch', output.getvalue())
 
-    def simulate(self, mode, *, stall_on_tick=None, bad_tick=None):
+    def simulate(self, mode, *, stall_on_tick=None, bad_tick=None, shadows=()):
         controller = Controller()
         clock = SimpleNamespace(now=NS)
         clock.monotonic_ns = lambda: clock.now
-        def stream(*args):
-            for second in range(2, 54):
+        def stream(*args, **kwargs):
+            for second in range(2, 105):
                 clock.now = second * NS
                 tick = sample(self.predictor, second)
                 if second == bad_tick:
                     tick = Sample(tick.timestamp_monotonic_ns, tick.dt_s, {}, {})
                 yield tick
-        with patch.object(online_demo, 'time', clock), patch.object(online_demo, 'rows', stream), \
+        with patch.object(online, 'time', clock), patch.object(online, 'rows', stream), \
                 patch.object(switcher, 'monotonic_ns', clock.monotonic_ns), redirect_stdout(StringIO()):
             verify = controller.verify
 
@@ -112,9 +124,16 @@ class AgentTest(unittest.TestCase):
             slow_verify.seen = False
             controller.verify = slow_verify
             sw = switcher.Switcher(controller, self.out / 'scheduler.log')
-            agent.decide_online(self.out, self.predictor, sw, lambda: True, mode, NS)
+            agent.decide_online(self.out, self.predictor, sw, lambda: True, mode, NS, shadows=shadows)
         events = [json.loads(line) for line in (self.out / 'decisions.jsonl').read_text().splitlines()]
         return controller, events
+
+    def test_shadow_never_reaches_controller(self):
+        shadow = MockPredictor()
+        self.predictor.index = len(self.predictor.targets)
+        controller, events = self.simulate('auto', shadows=[shadow])
+        self.assertFalse(controller.changed)
+        self.assertIn('ready', [event['shadows'][0]['action'] for event in events])
 
     def test_observe_never_switches(self):
         controller, events = self.simulate('observe')
@@ -173,7 +192,7 @@ class AgentTest(unittest.TestCase):
                 self.assertRaisesRegex(RuntimeError, 'No usable prediction'):
             self.simulate('auto')
         records = (self.out / 'decisions.jsonl').read_text().splitlines()
-        self.assertEqual(len(records), 52)
+        self.assertEqual(len(records), 103)
         self.assertTrue(all(json.loads(line)['action'] == 'discard' for line in records))
 
     def test_auto_cycle_and_fresh_windows(self):
@@ -183,15 +202,18 @@ class AgentTest(unittest.TestCase):
         for event in events:
             if event['action'] == 'switched':
                 self.assertGreaterEqual(event['window_start_ns'], period)
-                self.assertGreaterEqual(event['decision_ns']-period, 10*NS)
+                if period == NS:
+                    self.assertEqual(event['decision_ns'], 7*NS)
+                else:
+                    self.assertGreaterEqual(event['decision_ns']-period, 30*NS)
                 self.assertEqual(event['predicted_policy'], event['after'])
                 period = event['decision_ns']
         self.assertEqual(events[-1]['action'], 'unchanged')
         self.assertEqual(controller.state['state'], 'disabled')
 
     def test_rechecks_expiration_after_kernel_verification(self):
-        controller, events = self.simulate('auto', stall_on_tick=11)
-        delayed = next(event for event in events if event['decision_ns'] == 11*NS)
+        controller, events = self.simulate('auto', stall_on_tick=7)
+        delayed = next(event for event in events if event['decision_ns'] == 7*NS)
         self.assertEqual(delayed['action'], 'expired')
         self.assertEqual(delayed['kernel'], delayed['before_kernel'])
         self.assertIn('scx_lavd', controller.changed)
@@ -209,7 +231,7 @@ class AgentTest(unittest.TestCase):
         col.start.side_effect = lambda jobs, *args: jobs.append(job)
         col.stop.return_value = 0
         write_json(self.out / 'workload-meta.json', {'probes': {'scheduler': 'attached'}})
-        def decide(folder, predictor, sw, alive, mode, start):
+        def decide(folder, predictor, sw, alive, mode, start, **kwargs):
             alive()
         args = SimpleNamespace(mode='observe', seconds=20)
         with patch.object(agent, 'decide_online', decide), self.assertRaisesRegex(RuntimeError, 'early'):

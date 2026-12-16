@@ -1,5 +1,9 @@
 # Finegraintest
 
+**第一晚**在 Fedora GNOME 终端、仓库根目录执行 `bash Tests/night1.sh`。默认跑一次初测和粗测，预计 3 小时 49 分钟。加 `--two-blocks` 可连续反序复测，预计 7 小时 38 分钟。[来宾地址、预览及结果取回](STAGED.md#首晚一键运行)
+
+在 openEuler 24.03 LTS-SP3 的 Wisp 内核上，建议先看[分阶段实验](STAGED.md)。首段约 43 分钟，双时段粗测加盲测约 10 小时，之后按结果决定是否细测。运行 `python3 Tests/Finegraintest.py --stage pilot --preview` 可离线查看顺序和预算。以下保留原始矩阵的复现步骤。
+
 [Finegraintest.py](Finegraintest.py) 生成测试矩阵和 Collector 配置。[finegrain_queue.py](finegrain_queue.py) 负责预检、sudo 授权、防休眠、随机测试四种调度器、冷却和保存进度。
 
 ## 分两批运行，每批约 8 小时
@@ -18,7 +22,7 @@ systemd-inhibit --no-ask-password --what=idle:sleep --mode=block \
   --who=Wisp-Finegraintest --why='OpenEuler benchmark' -- \
   gnome-session-inhibit --inhibit=idle --inhibit=suspend \
   --app-id=Wisp-Finegraintest --reason='OpenEuler benchmark' \
-  ssh -t root@192.168.122.122 'systemd-run --quiet --wait --pty --collect \
+  ssh -t root@192.168.122.220 'systemd-run --quiet --wait --pty --collect \
     -p User=wisp -p Delegate=yes -p DelegateSubgroup=manager \
     --working-directory=/opt/Wisp --setenv=PATH=/usr/local/bin:/usr/sbin:/usr/bin \
     /opt/Wisp/Tests/Finegraintest.py --headless --part 1'
@@ -39,7 +43,7 @@ systemd-inhibit --no-ask-password --what=idle:sleep --mode=block \
   --who=Wisp-Finegraintest --why='OpenEuler benchmark' -- \
   gnome-session-inhibit --inhibit=idle --inhibit=suspend \
   --app-id=Wisp-Finegraintest --reason='OpenEuler benchmark' \
-  ssh -t root@192.168.122.122 'systemd-run --quiet --wait --pty --collect \
+  ssh -t root@192.168.122.220 'systemd-run --quiet --wait --pty --collect \
     -p User=wisp -p Delegate=yes -p DelegateSubgroup=manager \
     --working-directory=/opt/Wisp --setenv=PATH=/usr/local/bin:/usr/sbin:/usr/bin \
     /opt/Wisp/Tests/Finegraintest.py --headless --groups 8 10 12 14 16 18'
@@ -131,7 +135,7 @@ timeout --signal=TERM --kill-after=15s 28770s \
   --who=Wisp-Finegraintest-125 --why='OpenEuler benchmark' -- \
   gnome-session-inhibit --inhibit=idle --inhibit=suspend \
   --app-id=Wisp-Finegraintest-125 --reason='OpenEuler benchmark' \
-  ssh -t root@192.168.122.122 'systemd-run --quiet --wait --pty --collect \
+  ssh -t root@192.168.122.220 'systemd-run --quiet --wait --pty --collect \
     -p User=wisp -p Delegate=yes -p DelegateSubgroup=manager \
     -p RuntimeMaxSec=7h57min -p TimeoutStopSec=60s -p KillMode=mixed \
     --working-directory=/opt/Wisp --setenv=PATH=/usr/local/bin:/usr/sbin:/usr/bin \

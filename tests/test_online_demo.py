@@ -40,7 +40,7 @@ class OnlineTest(unittest.TestCase):
                                    window_end_ns=end), 'default', 0, end + delay)
 
         self.assertEqual(observe(6), 'wait_second')
-        self.assertEqual(observe(7), 'cooldown')
+        self.assertEqual(observe(7), 'ready')
         self.assertEqual(observe(10), 'wait_second')
         self.assertEqual(observe(10), 'discard')
         self.assertEqual(observe(11), 'wait_second')

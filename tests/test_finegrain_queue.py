@@ -15,7 +15,7 @@ from Tests.Finegraintest import queue
 class FinegrainQueueTests(unittest.TestCase):
     RPS = (250, 500, 750, 1000)
 
-    def queue(self, fatal=False, cancelled=False):
+    def queue(self, fatal=False, cancelled=False, planned=3, completed=3):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / 'logs').mkdir()
@@ -28,7 +28,7 @@ class FinegrainQueueTests(unittest.TestCase):
                 calls.append((cfg['rps'], rounds))
                 batch = results / str(cfg['rps'])
                 batch.mkdir(parents=True)
-                metadata = {'status': 'failed', 'attempts': list(range(12)),
+                metadata = {'status': 'failed', 'attempts': list(range(4 * completed)),
                     'fatal_error': 'controller failed' if fatal else None,
                     'final_scheduler': {'state': 'disabled'},
                     'scheduler_controller': {'status': 'closed', 'exit_code': 0}}
@@ -39,7 +39,8 @@ class FinegrainQueueTests(unittest.TestCase):
                  patch.object(queue, 'verify_queue') as verify, \
                  patch.object(queue, 'batch_log', side_effect=lambda p: contextlib.nullcontext()), \
                  contextlib.redirect_stderr(io.StringIO()):
-                code = queue.run_queue(jobs, root, auth, guard, {'batch_rest_s': 0}, interrupts)
+                report = {'batch_rest_s': 0, 'rounds_per_scheduler': planned}
+                code = queue.run_queue(jobs, root, auth, guard, report, interrupts)
                 checks = verify.call_count
             return code, calls, json.loads((root / 'status.json').read_text()), auth.check.call_count, checks
 
@@ -50,6 +51,13 @@ class FinegrainQueueTests(unittest.TestCase):
         self.assertEqual(status['status'], 'completed_with_invalid_results')
         self.assertEqual((auth, checks), (4, 4))
         self.assertTrue(all(j['result_directories'] and j['exit_code'] == 1 for j in status['jobs']))
+
+    def test_single_round_queue_checks_the_planned_attempt_count(self):
+        code, calls, status, *_ = self.queue(planned=1, completed=1)
+        self.assertEqual((code, status['status']), (1, 'completed_with_invalid_results'))
+        self.assertEqual(calls, [(r, 1) for r in self.RPS])
+        self.assertEqual(self.queue(planned=3, completed=1)[0], 2)
+        self.assertEqual(self.queue(planned=1, completed=0)[0], 2)
 
     def test_controller_failure_stops_pending_jobs(self):
         code, calls, status, _, _ = self.queue(fatal=True)
