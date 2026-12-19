@@ -1,6 +1,33 @@
+# 比赛对照测试
+
+见[协作说明](competition/README.md)。协作者可用自己的 Wisp 虚拟机和 `--mock` 验证自动对照与真实切换。仓库根目录运行 `python3 -m Tests.competition demo --output results/demo` 可检查模拟报告。离线命令无需模型或 openEuler。
+
+比赛环境沿用 [openEuler 24.03 LTS-SP3 与 Wisp 内核](../docs/openeuler-sp3-wisp618/README.md)。确认内核为 `6.18.66-wisp618`，无外部 SCX。来宾需有完整仓库、Mixtest VM 配置、原版 schbench、sysbench、三个 SCX、已构建的 Collector 和受信的全机模型。下例假设模型对应 CPU 0–13，`/opt/Wisp/.venv` 可导入模型依赖和系统的 `gi`，`wisp` 有结果写权限和 sudo 授权。在来宾 root 终端运行，下方命令会切换全机调度器。
+
+```sh
+cd /opt/Wisp
+test -f Bench/Mixbench/mixtest.vm.json || cp docs/openeuler-sp3-wisp618/mixtest.vm.json Bench/Mixbench/
+systemd-run --quiet --wait --pty --collect \
+  -p User=wisp -p Delegate=yes -p DelegateSubgroup=manager \
+  --working-directory=/opt/Wisp --setenv=PATH=/usr/local/bin:/usr/sbin:/usr/bin \
+  /opt/Wisp/.venv/bin/python -m Tests.competition run --profile smoke \
+  --model Agent/Model/results/night1.Lz0E9F7Q/activity/recent-pressure-outcome-forest \
+  --output results/competition-smoke --allow-switch
+```
+
+短测验证五组执行，负载和冷却共 7.5 分钟。正式对照换用 `--profile full --output results/competition-full`，共 105 分钟，另计准备、调度器稳定和收尾。每段重启两种负载，段间有短暂停顿。模型预加载一次，四种固定策略均不启动 Agent 采集和推理。仅 `auto` 在整条轨迹内持续运行 Agent。真实测试与训练数据采集应分开运行。
+
+结束后查看输出目录的 `report.md`。技术缺测时 `run` 和 `report` 返回非零，性能未达标会计入比较。执行中断后先确认内核已恢复默认策略，可用 `python3 -m Tests.competition report results/competition-smoke` 重建已有阶段的报告。
+
+真实对照沿用冻结的采集间隔，默认 `--sample-interval-ms 1000`。只有压力模型可选择 250 或 500，仍按每秒决策。先做[容量预检](STAGED.md#跨时段容量检查)。开发时可用[回切轨迹](STAGED.md#回切开发轨迹)改变后台线程数，另用[连续发压实验](STAGED.md#定时切换代价)标定切换成本。三类报告分开保存。
+
+新报告的 `response` 按负载共同运行区间和内核确认时刻重建策略路径。返回机会限定为 SCX 起步，四个固定对照完整，且仅 default 达标或它达标并且后台超过其余达标策略中的最快者，领先幅度须大于 `min_gain`。这是离线诊断条件，Agent 看不到对照结果。返回耗时从本段共同负载开始计算，段末清理不计入。动作跨界、证据缺失和无机会分别列出。缺少时钟时仍可读整段性能表，诊断缺测见 `response.errors` 与 `response.records`。
+
 # Finegraintest
 
 **第一晚**在 Fedora GNOME 终端、仓库根目录执行 `bash Tests/night1.sh`。默认跑一次初测和粗测，预计 3 小时 49 分钟。加 `--two-blocks` 可连续反序复测，预计 7 小时 38 分钟。[来宾地址、预览及结果取回](STAGED.md#首晚一键运行)
+
+后续开发实验可先做 [30 秒容量检查](STAGED.md#跨时段容量检查)，再[复核细测](STAGED.md#取回和复核细测)。单独比较 250、500 和 1000 ms 的采集开销与响应时间，见[采样间隔对照](STAGED.md#采样间隔对照)。
 
 在 openEuler 24.03 LTS-SP3 的 Wisp 内核上，建议先看[分阶段实验](STAGED.md)。首段约 43 分钟，双时段粗测加盲测约 10 小时，之后按结果决定是否细测。运行 `python3 Tests/Finegraintest.py --stage pilot --preview` 可离线查看顺序和预算。以下保留原始矩阵的复现步骤。
 

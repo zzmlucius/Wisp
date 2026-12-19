@@ -26,14 +26,17 @@ def pairs(rows):
 
 
 def weights(items):
-    """Equal mass per configuration, then per direction, then per repeat."""
+    """Balance configurations, directions and repeats before splitting a run's weight."""
     keys = [(r.source.config_id, r.source.current, r.target) if isinstance(r, Pair)
             else (r.config_id, r.current, r.current) for r in items]
-    repeats = Counter(keys)
+    mass = [(r.source if isinstance(r, Pair) else r).window_weight for r in items]
+    repeats = Counter()
+    for key, weight in zip(keys, mass, strict=True):
+        repeats[key] += weight
     directions = Counter(k[0] for k in repeats)
-    # Keep mean weight one for boosters' regularization and child-weight limits.
-    scale = len(keys) / len(directions)
-    return [scale / (directions[k[0]] * repeats[k]) for k in keys]
+    # Keep total mass at the number of source examples, even with multiple windows.
+    scale = sum(mass) / len(directions)
+    return [scale * weight / (directions[k[0]] * repeats[k]) for k, weight in zip(keys, mass, strict=True)]
 
 
 def fit(backend, items, labels, *, regression=False):
@@ -69,6 +72,26 @@ def predict(model, x, *, regression=False):
     return values.tolist()
 
 
+def fit_progress(backend, actions):
+    measured = [p for p in actions if p.outcome.log_gain is not None]
+    return fit(backend, measured, [p.outcome.log_gain for p in measured], regression=True)
+
+
+def direction_support(actions):
+    groups = defaultdict(list)
+    for pair in actions:
+        groups[pair.source.current, pair.target].append(pair)
+    support = {}
+    for direction, group in groups.items():
+        # A missing conditional branch is unknown, not zero risk.
+        if len({p.source.passed for p in group}) == 2:
+            support[direction] = (
+                len({p.source.config_id for p in group}),
+                len({p.source.config_id for p in group if p.outcome.log_gain is not None}),
+            )
+    return support
+
+
 class JointModel(SupportedModel):
     """Estimate P(A passes) once, then condition the candidate scores on A's outcome."""
 
@@ -79,23 +102,12 @@ class JointModel(SupportedModel):
         actions = pairs(rows)
         failed = [p for p in actions if not p.source.passed]
         passed = [p for p in actions if p.source.passed]
-        progress = [p for p in passed if p.outcome.log_gain is not None]
         self.hold = fit(self.backend, rows, [int(r.passed) for r in rows])
         self.rescue = fit(self.backend, failed, [int(p.outcome.rescue) for p in failed])
         self.harm = fit(self.backend, passed, [int(p.outcome.harm) for p in passed])
-        self.progress = fit(self.backend, progress, [p.outcome.log_gain for p in progress], regression=True)
+        self.progress = fit_progress(self.backend, actions)
 
-        groups = defaultdict(list)
-        for p in actions:
-            groups[p.source.current, p.target].append(p)
-        self.support = {}
-        for direction, group in groups.items():
-            # A missing conditional branch is unknown, not zero risk.
-            if len({p.source.passed for p in group}) == 2:
-                self.support[direction] = (
-                    len({p.source.config_id for p in group}),
-                    len({p.source.config_id for p in group if p.outcome.log_gain is not None}),
-                )
+        self.support = direction_support(actions)
 
     def estimate(self, policies, vectors):
         results = [dict.fromkeys(p for p in POLICIES if p != current) for current in policies]

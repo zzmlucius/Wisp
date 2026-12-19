@@ -22,8 +22,12 @@ class MappingConfig:
     min_gain: float = 0.05
     horizon_s: float = 30
     switch_costs: dict[str, dict[str, float]] = field(default_factory=dict)
+    confirmations: int = 2
+    back_front_tolerance: float = 0.
 
     def __post_init__(self):
+        if type(self.confirmations) is not int or self.confirmations < 1:
+            raise ValueError("confirmations must be a positive integer")
         costs = self.switch_costs
         directions = {f"{a}->{b}" for a in POLICIES for b in POLICIES if a != b}
         if not isinstance(costs, dict) or not costs.keys() <= directions:
@@ -33,12 +37,14 @@ class MappingConfig:
                     or any(type(x) not in (int, float) or not math.isfinite(x) or x < 0 for x in loss.values())):
                 raise ValueError(f"Invalid equivalent loss times for {direction}")
         for key, value in asdict(self).items():
-            if key == "switch_costs":
+            if key in ("switch_costs", "confirmations"):
                 continue
             if type(value) not in (float, int) or not math.isfinite(value) or value < 0:
                 raise ValueError(f"Invalid mapping setting: {key}")
             if key not in ("residence_s", "min_configs", "min_gain", "horizon_s") and value > 1:
                 raise ValueError(f"Expected a fraction: {key}")
+        if self.back_front_tolerance > self.max_harm:
+            raise ValueError("Foreground tolerance cannot exceed the harm limit")
         if not self.horizon_s:
             raise ValueError("Require a positive payoff horizon")
         if not self.alpha or type(self.min_configs) is not int or self.min_configs < 1:
@@ -55,6 +61,7 @@ def validate(window):
         raise ValueError("Unexpected action set")
     if window.shared_hold and window.kind != "outcomes":
         raise ValueError("Shared HOLD requires outcome estimates")
+    source = None
     for value in window.actions.values():
         if value is None:
             continue
@@ -64,14 +71,24 @@ def validate(window):
             continue
         if not isinstance(value, Outcome):
             raise ValueError("Expected joint outcomes")
+        if source is not None and value.source != source:
+            raise ValueError("Mixed outcome sources")
+        source = value.source
         joint = value.rescue, value.harm, value.both_pass
         if (not all(map(probability, joint)) or sum(joint) > 1 + 1e-10
+                or value.raw_harm is not None and not probability(value.raw_harm)
                 or type(value.support) is not int or value.support < 1
                 or type(value.gain_support) is not int or not 0 <= value.gain_support <= value.support
                 or (value.log_gain is None) != (value.gain_support == 0)
                 or value.log_gain is not None and (
                     type(value.log_gain) not in (float, int) or not math.isfinite(value.log_gain) or value.log_gain > 700)):
             raise ValueError("Invalid outcome or support")
+        if source == "pressure_tail":
+            if (not probability(value.front_floor) or value.front_floor > value.front_gain + 1e-10
+                    or value.log_gain is not None):
+                raise ValueError("Invalid high-pressure estimate")
+        elif source != "model" or value.front_floor is not None:
+            raise ValueError("Invalid outcome source")
 
 
 def action_gains(current, actions, cfg):
@@ -87,8 +104,30 @@ def action_gains(current, actions, cfg):
         progress = None
         if o.gain_support >= cfg.min_configs and o.log_gain is not None:
             progress = math.expm1(o.log_gain) - back_loss / cfg.horizon_s
-        gains[name] = {"front": o.front_gain - front_loss / cfg.horizon_s, "back": progress}
+        front = o.front_gain if o.front_floor is None else o.front_floor
+        gains[name] = {"front": front - front_loss / cfg.horizon_s, "back": progress}
     return gains
+
+
+def outcome_route(o, gain, cfg):
+    """First veto or eligible branch for a single candidate, before ranking."""
+    if o is None or o.support < cfg.min_configs:
+        return "insufficient_support"
+    if gain is None:
+        return "missing_switch_cost"
+    if o.risk > cfg.max_harm:
+        return "harm_risk"
+    if gain["front"] > cfg.front_margin + 1e-10:
+        return "foreground_rescue"
+    if gain["front"] < -cfg.back_front_tolerance:
+        return "negative_front"
+    if o.both_pass < cfg.min_both_pass:
+        return "low_joint_pass"
+    if gain["back"] is None:
+        return "missing_gain"
+    if gain["back"] <= cfg.min_gain + 1e-10:
+        return "small_gain"
+    return "background_gain"
 
 
 def choose_outcome(current, actions, cfg, *, gains=None):
@@ -99,14 +138,11 @@ def choose_outcome(current, actions, cfg, *, gains=None):
         gains = action_gains(current, actions, cfg)
     front, back = {}, {}
     for name, o in actions.items():
-        if gains[name] is None or o.support < cfg.min_configs or o.harm > cfg.max_harm:
-            continue
-        delta, progress = gains[name]["front"], gains[name]["back"]
-        if delta > cfg.front_margin + 1e-10:
-            front[name] = delta
-        elif (delta >= 0 and o.both_pass >= cfg.min_both_pass
-              and progress is not None and progress > cfg.min_gain + 1e-10):
-            back[name] = progress
+        route = outcome_route(o, gains[name], cfg)
+        if route == "foreground_rescue":
+            front[name] = gains[name]["front"]
+        elif route == "background_gain":
+            back[name] = gains[name]["back"]
     choices = front or back
     if not choices:
         return current, "no_safe_improvement"
@@ -127,6 +163,7 @@ def select(window, cfg=MappingConfig()):
         if cfg.switch_costs:
             target, reason = window.current, "no_gain_estimate"
     else:
+        extra["estimate_source"] = window.source
         scores = {p: None if o is None else min(1., o.candidate_score)
                   for p, o in window.actions.items()}
         gains = action_gains(window.current, window.actions, cfg)
@@ -147,7 +184,7 @@ def smooth(window, previous, cfg):
         old = previous.get(p)
         if isinstance(new, Outcome):
             # Never carry an unsupported or newly risky direction through the filter.
-            if new.support < cfg.min_configs or new.harm > cfg.max_harm:
+            if new.support < cfg.min_configs or new.risk > cfg.max_harm:
                 filtered[p] = None
                 continue
             if new.gain_support < cfg.min_configs:
@@ -210,6 +247,7 @@ class Gate:
     def reset(self):
         # Do not allow a bad or duplicate observation to rewind the high-water mark.
         self.pending = None
+        self.pending_count = 0
         self.previous = {}
         self.kind = None
 
@@ -252,7 +290,8 @@ class Gate:
                 or self.last_end is not None and end <= self.last_end):
             self.reset()
             return "discard", dict(predicted_policy=None, reason="stale_or_duplicate_window")
-        kind = prediction.kind if scored else "legacy"
+        # A change in the source of evidence must start its own EMA and confirmation.
+        kind = (prediction.kind, prediction.source) if scored else "legacy"
         if (self.kind != kind or self.last_end is None
                 or not NS // 2 <= end - self.last_end <= MAX_WINDOW_AGE_NS):
             self.reset()
@@ -261,6 +300,8 @@ class Gate:
             filtered = smooth(prediction, self.previous, self.config)
             self.previous = filtered.actions
             reply = select(filtered, self.config)
+            if prediction.kind == "outcomes":
+                reply["estimate_source"] = prediction.source
             if reply["reason"] == "no_training_support" and any(prediction.actions.values()):
                 reply["reason"] = "risk_or_support_veto"
             if prediction.shared_hold:
@@ -269,10 +310,16 @@ class Gate:
         target = reply["predicted_policy"]
         if target == current:
             self.pending = None
+            self.pending_count = 0
             return "unchanged", reply
         if target != self.pending:
             self.pending = target
-            return "wait_second", reply
+            self.pending_count = 0
+        required = self.config.confirmations
+        self.pending_count = min(required, self.pending_count + 1)
+        reply.update(confirmation_count=self.pending_count, confirmations=required)
+        if self.pending_count < required:
+            return ("wait_second" if required == 2 else "wait_confirmation"), reply
         if not self.initial and now - confirmed < self.config.residence_s * NS:
             return "cooldown", reply
         return "ready", reply

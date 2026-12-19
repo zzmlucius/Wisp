@@ -14,6 +14,13 @@ class Outcome:
     support: int          # distinct configurations for this direction
     log_gain: float | None = None  # conditional on both passing with positive throughput
     gain_support: int = 0
+    source: Literal["model", "pressure_tail"] = "model"
+    front_floor: float | None = None  # worst gain after dropping one supporting configuration
+    raw_harm: float | None = None  # retain the risk veto before probability calibration
+
+    @property
+    def risk(self):
+        return self.harm if self.raw_harm is None else max(self.harm, self.raw_harm)
 
     @property
     def hold_score(self):
@@ -37,6 +44,12 @@ class ScoredWindow:
     # The current policy has zero gain. None masks an unsupported candidate.
     actions: dict[PolicyName, float | Outcome | None]
     shared_hold: bool = False
+
+    @property
+    def source(self):
+        if self.kind != "outcomes":
+            return self.kind
+        return next((o.source for o in self.actions.values() if o is not None), "unsupported")
 
     def policy_scores(self):
         """Raw feasibility for all four policies when the model shares a HOLD baseline."""

@@ -51,7 +51,8 @@ class PolicyPredictor:
         if metadata["scikit_learn_version"] != sklearn.__version__:
             raise ValueError(f"Model requires scikit-learn {metadata['scikit_learn_version']}")
         name = metadata.get("model_name", "decision-tree")
-        backend = {"joint-lightgbm": "lightgbm", "joint-xgboost": "xgboost"}.get(name)
+        backend = {"joint-lightgbm": "lightgbm", "joint-xgboost": "xgboost",
+                   "pass-set-forest": "xgboost", "forest-xgboost": "xgboost"}.get(name)
         if backend:
             from importlib import import_module
 
@@ -162,7 +163,8 @@ class PairwisePolicyPredictor(ActionPredictor):
 
 class OutcomePredictor(ActionPredictor):
     def __init__(self, model, schema, name, metadata):
-        from .features import observation_contract
+        from dataclasses import asdict
+        from .features import FEATURE_PROFILES, observation_contract
         from .outcomes.models import MODELS
 
         obs = schema["observation"]
@@ -170,9 +172,12 @@ class OutcomePredictor(ActionPredictor):
         if (schema["version"] != 1 or schema["task"] != "outcomes"
                 or name not in MODELS or not isinstance(model, MODELS[name])
                 or model.names != obs["feature_names"]
-                or metadata["view"] not in ("main", "cgroup") or metadata["features"] not in ("full", "pressure")
+                or metadata.get("calibration") != (asdict(model.calibration) if hasattr(model, "calibration") else None)
+                or metadata.get("pressure_tail", False) is not hasattr(model, "pressure_tails")
+                or (metadata.get("pressure_tail") and (metadata["view"], metadata["features"]) != ("main", "pressure"))
+                or metadata["view"] not in ("main", "cgroup") or metadata["features"] not in FEATURE_PROFILES
                 or obs != observation_contract(include_cgroup=metadata["view"] == "cgroup",
-                                               pressure_only=metadata["features"] == "pressure")):
+                                               profile=metadata["features"])):
             raise ValueError("Incompatible outcome model or observation schema")
         self.model, self.schema, self.model_name = model, schema, name
         self.environment = metadata["environment"]

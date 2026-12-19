@@ -12,7 +12,7 @@ from Agent.Model.features import CGROUP_METRICS, read_json, write_json
 from Agent.Model.predictor import PolicyPredictor
 from Agent.Model.sampling import INTERVALS_MS, check_interval
 from Agent.Model.Switcher.mapping import MappingConfig
-from Agent.Model.Switcher.online import check_environment, decide_online, observation_schema
+from Agent.Model.Switcher.online import check_environment, decide_online, fixed_observer, observation_schema
 
 
 def check_model(predictor, sample_interval_ms=1000):
@@ -42,7 +42,7 @@ def collector_options(build, models):
     return dict(binary=str(bpf), bpf_object=str(obj), authorized=True)
 
 
-def monitor(args, predictor, out, switcher, collector, interrupts, cfg, *, shadows=()):
+def monitor(args, predictor, out, switcher, collector, interrupts, cfg, *, shadows=(), keep_running=None):
     jobs = []
     try:
         collector.start(jobs, cfg, out, {}, interrupts)
@@ -57,7 +57,9 @@ def monitor(args, predictor, out, switcher, collector, interrupts, cfg, *, shado
             interrupts.check()
             if jobs[0].poll() is not None:
                 raise RuntimeError('Collector exited early; see collector.log')
-            return not args.seconds or time.monotonic_ns() - start < args.seconds * 10**9
+            if args.seconds and time.monotonic_ns() - start >= args.seconds * 10**9:
+                return False
+            return keep_running is None or keep_running()
 
         decide_online(out, predictor, switcher, alive, args.mode, start, shadows=shadows)
     finally:
@@ -115,7 +117,8 @@ def run(args, predictor, source):
                     controller.open()
                 elif options.get('authorized'):
                     subprocess.run(['sudo', '-v'], check=True)
-                switcher = Switcher(controller, out / 'scheduler.log', mapping=mapping)
+                switcher = (Switcher(controller, out / 'scheduler.log', mapping=mapping)
+                            if args.mode == 'auto' else fixed_observer(reader, 'default', initial, mapping))
                 monitor(args, predictor, out, switcher, collector, interrupts, cfg, shadows=shadows)
         except KeyboardInterrupt:
             print('Stop requested.', flush=True)

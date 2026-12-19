@@ -4,11 +4,14 @@ from decimal import Decimal
 import io
 import json
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from Tests import Finegraintest as fine, stage_report, staged
+from Tests import Finegraintest as fine, review_refine, stage_report, staged
+from Agent.Model.Switcher.mapping import MappingConfig
+from Agent.Model.data.records import read_csv
 from Agent.Model.outcomes.dataset import load_examples
 from Agent.Model.pairwise import prepare_pairwise
 from Agent.Model.pairwise.prepare_pairwise import read_attempts
@@ -89,17 +92,125 @@ class StageTests(unittest.TestCase):
         self.assertEqual(model.predict_policy.call_args.kwargs['bounds'], (2, 7))
         self.assertEqual((stats['harm'], stats['rescued'], stats['passed']), (1, 1, 1))
 
-    def write_queue(self, root, stage):
-        folder = root / stage
+    def write_queue(self, root, stage, block=1, focus=None):
+        folder = root / (f"{stage}-block-{block:02}" if focus is not None else stage)
         folder.mkdir(parents=True)
-        plan = dict(stage=stage, block=1, focus=[], rounds_per_batch=1)
+        plan = dict(stage=stage, block=block, focus=focus or [], rounds_per_batch=1)
         (folder / 'group.json').write_text(json.dumps(plan))
         jobs = []
-        for i, point in enumerate(staged.configurations(stage, 1)):
+        for i, point in enumerate(staged.configurations(stage, block, focus or [])):
             self.write_batch(folder / 'results' / str(i), point)
             jobs.append(dict(status='completed', result_directories=[f'/vm/results/{i}']))
         (folder / 'status.json').write_text(json.dumps(dict(status='completed', jobs=jobs)))
         return folder
+
+    def test_refine_review_keeps_missing_windows_separate_from_failures_and_exclusions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, dest = Path(tmp) / 'queues', Path(tmp) / 'report'
+            focus = ['14/14/1800']
+            for block in (1, 2):
+                self.write_queue(root, 'refine', block, focus)
+            path = root / 'refine-block-01/results/1/run-001/default/attempt.json'
+            att = json.loads(path.read_text())
+            att['technical_valid'] = False
+            path.write_text(json.dumps(att))
+            configs, _ = review_refine.read_blocks(root, 'refine', focus)
+            reserved = {k for k, cfg in configs.items() if cfg['rps'] == 1800}
+            env = dict(kernel='test', os_release='', cpus=[0])
+            model = Mock()
+            candidate = {'fixture': model}, {}, reserved, {}, env, MappingConfig()
+            with patch.object(review_refine, 'candidates', return_value=candidate):
+                report = review_refine.evaluate(root, 'refine', focus, dest, dest)
+            model.score_with_reference.assert_not_called()
+            self.assertEqual(report['attempts'], 40)
+            self.assertEqual(len(report['controls']), 8)
+            self.assertEqual(set(report['excluded_configs']), reserved)
+            self.assertEqual(len(report['issues']), 16)
+            self.assertEqual(list(report['issues'].values()).count('missing_outcome'), 1)
+            self.assertNotIn('centres', report['models']['fixture'])
+            score = report['models']['fixture']['neighbors']['default']
+            self.assertEqual((score['windows'], score['no_window'], score['fully_unsupported']), (3, 3, 0))
+            self.assertEqual(score['switches'], 0)
+            self.assertTrue(all(r['reason'] == 'missing_window' for r in read_csv(dest / 'fixture.csv')))
+            self.assertFalse((root / 'round-results.csv').exists())
+            with self.assertRaisesRegex(ValueError, 'development'):
+                review_refine.read_blocks(root, 'holdout', [])
+
+    def test_quality_stop_inspects_all_attempts_without_model_or_training_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            host = Path(tmp) / 'host'
+            name = 'next.j2keth9y'
+            archives = host / 'bench/overnight'
+            root = Path(tmp) / 'guest' / name / 'output/queues'
+            dest = host / 'results' / name / 'review'
+            focus = ['14/14/1800', '14/14/1050']
+            folder = self.write_queue(root, 'refine', 1, focus)
+            state = dict(status='quality_stop', plan=[['refine', 1], ['refine', 2]],
+                         focus=focus, source='night1.Lz0E9F7Q', finished=[folder.name])
+            (root.parent / 'status.json').write_text(json.dumps(state))
+            for i in (1, 2):
+                path = folder / f'results/{i}/run-001/default/attempt.json'
+                att = json.loads(path.read_text())
+                att.update(technical_valid=False, technical_error='front timing failed')
+                path.write_text(json.dumps(att))
+            def scp(argv):
+                self.assertEqual(argv[:3], ['scp', '-r', '--'])
+                self.assertTrue(argv[3].endswith(f'/bench/overnight/{name}/output'))
+                shutil.copytree(root.parent, Path(argv[4]) / 'output')
+                return 0
+
+            runner = review_refine.after_night1
+            with (patch.object(review_refine, 'candidates') as models,
+                  patch.object(review_refine, 'ARCHIVES', archives),
+                  patch.object(review_refine, 'RESULTS', host / 'results'),
+                  patch.object(runner, 'ROOT', host),
+                  patch.object(runner.subprocess, 'check_output', return_value=json.dumps([name, state])) as ssh,
+                  patch.object(runner.subprocess, 'call', side_effect=scp) as copy,
+                  contextlib.redirect_stdout(io.StringIO()) as log):
+                review_refine.main([name, '--fetch'])
+                review_refine.main([name, '--fetch'])
+            copy.assert_called_once()
+            ssh.assert_called_once()
+            models.assert_not_called()
+            self.assertIn('四方可比 4/6', log.getvalue())
+            self.assertIn('front timing failed', log.getvalue())
+            report = json.loads((dest / 'summary.json').read_text())
+            self.assertTrue(report['diagnostic_only'])
+            self.assertFalse(report['models'])
+            quality = report['quality']
+            block = quality['blocks']['refine-block-01']
+            self.assertEqual((block['complete'], block['total']), (4, 6))
+            self.assertEqual(quality['mixed_by_policy']['default'], {'rps': 4, 'technical_error': 2})
+            self.assertEqual(quality['missing'][0]['reason'], 'front timing failed')
+            self.assertEqual(list(quality['control_cpu_eps'].values()), [100, 100])
+            self.assertEqual(len(read_csv(dest / 'attempts.csv')), 32)
+            self.assertFalse((archives / name / 'queues/round-results.csv').exists())
+
+    def test_cross_night_drift_is_detected_even_when_both_new_blocks_are_stable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, root, dest = (Path(tmp) / n for n in ('night1', 'next', 'report'))
+            focus = ['14/14/1800']
+            for block in (1, 2):
+                self.write_queue(src, 'coarse', block, [])
+                folder = self.write_queue(root, 'refine', block, focus)
+                for path in folder.glob('results/*/run-001/*/attempt.json'):
+                    data = json.loads(path.read_text())
+                    if data['case'] == 'back':
+                        data['execution']['children']['back']['resources']['cpu_time_s'] *= 3
+                    elif data['result']['policy'] == 'default':
+                        data['technical_valid'] = False
+                    path.write_text(json.dumps(data))
+            with patch.object(review_refine, 'candidates') as models:
+                report = review_refine.evaluate(root, 'refine', focus, dest, dest, reference=src)
+            models.assert_not_called()
+            self.assertTrue(report['diagnostic_only'])
+            self.assertAlmostEqual(report['comparison']['ratio'], 1/3)
+            matched = read_csv(dest / 'matched.csv')
+            self.assertEqual(len(matched), 24)  # two controls and one shared point, four policies, twice
+            row = next(r for r in matched if r['point'] != 'back' and r['policy'] == 'default')
+            self.assertEqual(row['outcome'], 'technical_error')
+            self.assertEqual(row['actual_rps'], '')
+            self.assertEqual(row['reference_valid'], '2')
 
     def test_one_block_supports_joint_targets_without_stable_pair_winners(self):
         def vector(current, samples, schema, **options):

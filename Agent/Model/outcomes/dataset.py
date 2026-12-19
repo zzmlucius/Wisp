@@ -7,6 +7,7 @@ from ..data.evidence import load_features, read_evidence
 from ..features import POLICIES, observation_contract, read_json
 from ..pairwise.rules import front_met
 from ..scoring import Outcome
+from .partitions import block_number, require_development
 
 
 @dataclass(frozen=True)
@@ -17,6 +18,9 @@ class Example:
     vector: list[float]
     passed: bool
     targets: dict[str, Outcome]
+    period: str = ""  # splitting only, never part of vector
+    window_weight: float = 1.  # training only, sums to one per source run
+    batch_id: str = ""  # identifies independent repeats, never a feature
 
 
 def targets(current, group):
@@ -33,25 +37,34 @@ def targets(current, group):
     return result
 
 
-def load_examples(dataset, view, *, pressure_only=True):
+def load_examples(dataset, view, *, pressure_only=None, features=None):
     source = read_json(dataset / view / "feature_schema.json")["observation"]
     if source != observation_contract(include_cgroup=view == "cgroup"):
         raise ValueError("Unexpected observation contract")
-    obs = observation_contract(include_cgroup=view == "cgroup", pressure_only=pressure_only)
+    if features is None:
+        features = "full" if pressure_only is False else "pressure"
+    elif pressure_only is not None:
+        raise ValueError("Choose only one feature selector")
+    obs = observation_contract(include_cgroup=view == "cgroup", profile=features)
     configs = read_json(dataset / "configurations.json")
     evidence = read_evidence(dataset)
-    groups = defaultdict(dict)
+    groups, queues = defaultdict(dict), {}
     environment = None
     for row in evidence.values():
         if row["case"] != "mixed":
             continue
+        require_development(row.get("queue", ""))
         cid = row["config_id"]
         config = configs[cid]
         env = dict(kernel=config["kernel"][2], os_release=config["os_release"], cpus=config["cpus"])
         if environment is not None and env != environment:
             raise ValueError("Train separate models for different kernels, OS releases or CPU sets")
         environment = env
-        group = groups[cid, row["batch_id"], row["round"]]
+        key = cid, row["batch_id"], row["round"]
+        queue = row.get("queue", "")
+        if queues.setdefault(key, queue) != queue:
+            raise ValueError(f"Cannot create pairs from a split round: {key}")
+        group = groups[key]
         name = row["scheduler"]
         if name not in POLICIES or name in group or row["strict_front_met"] != front_met(row):
             raise ValueError(f"Invalid policy or foreground evidence: {row['run_id']}")
@@ -75,7 +88,11 @@ def load_examples(dataset, view, *, pressure_only=True):
             continue
         actions = targets(row, groups[cid, row["batch_id"], row["round"]])
         if actions:
-            examples.append(Example(uid, cid, current, vector, row["strict_front_met"], actions))
+            queue = row.get("queue", "")
+            block = block_number(queue)
+            period = f"block-{block:04}" if block else queue
+            examples.append(Example(uid, cid, current, vector, row["strict_front_met"], actions, period,
+                                    batch_id=row["batch_id"]))
     if not examples:
         raise ValueError("No comparable mixed workloads with observations")
     return obs, environment, examples

@@ -18,6 +18,58 @@
 
 每段结束检查所有已完成时段的对照和缺测。单次 p99 超限会记入成绩，质量检查未通过则停止追加时段。脚本启动和结束时均打印取回结果的 `scp` 命令，同时保存在宿主仓库的 `bench/overnight/night1.*.txt`。来宾的 `output/status.json` 记录总体进度，`output/summary.txt` 记录各段报告，`output/queues/` 保存正式数据，`output/check/` 单独保存预检。完成计划中的最后一段后生成 `output/queues/round-results.csv`。若提前停止，保留已运行的队列和日志。两轮粗测都通过后会给出细测建议，不会自动加测。
 
+### 取回和复核细测
+
+在 Fedora 仓库根目录执行。用 `status` 中对应的 `next.*` 名称替换示例。已取回同名结果时，复核直接读取本地目录，无需再次认证。
+
+```sh
+python3 Tests/after_night1.py status
+Agent/Model/results/.venv/bin/python -m Tests.review_refine next.j2keth9y --fetch
+```
+
+只想取回原始文件可执行 `python3 Tests/after_night1.py fetch next.j2keth9y`。结果保存在 `bench/overnight/next.j2keth9y/`。两种取回方式都不会启动新测试。复核输出在 `Agent/Model/results/next.j2keth9y/review/`。
+
+- `quality_stop` 表示质量检查暂停了后续测试。复核只读已结束的时段，无需第二段、训练索引或已训练模型。先看 `summary.json` 中的四方可比轮次、各策略缺测原因和纯后台对照，再查 `attempts.csv` 中对应的 RPS、请求 p99、进程计时和技术错误。技术缺测与性能未达标分开统计。采样缺窗另外列入 `issues`。先查明原因，再决定是否重跑。
+- 本地有首晚归档时，`matched.csv` 按完整配置 ID 和调度器对照首晚粗测。每个成绩取技术有效重复的中位数。压力三指标先在每次运行内对有效五秒窗口取中位数，缺测留空。首晚与本次纯后台各批速度的最大值与最小值之比超过 1.10 时，本次复核只输出诊断。若首晚归档缺失或配置无法匹配，跨时段可比性标为未知。
+- 双时段 `completed` 且未发现上述漂移时，额外加载首晚对应的[历史压力模型](../Agent/Model/docs/DRIFT.md)，排除参与过训练的配置，分中心、邻近点和时段回放首次允许的动作。模型比较只统计四方都有成绩的轮次。复核不训练、不改映射、不处理盲测。
+
+### 跨时段容量检查
+
+在 Fedora 终端运行下面的第一条命令。来宾使用默认调度器运行 30 秒的 8 线程 sysbench CPU。它复用首晚工作目录，核对 CPU 集合、程序哈希及参数，无需调度器切换或来宾 sudo。第二条只预览带检查的细测计划。
+
+```sh
+python3 Tests/after_night1.py capacity night1.Lz0E9F7Q
+python3 Tests/after_night1.py refine night1.Lz0E9F7Q --check-capacity --focus 14/14/1800 14/14/1050 --preview
+```
+
+预检分别比较每秒事件数和每 CPU 秒事件数，基准为首晚两段粗测首尾共四次 **default** 的中位数。任一倍率落在 1/1.10 到 1.10 之外时返回 1。预检用内核回收的进程 CPU 时间，首晚用后台 cgroup CPU 时间，10% 为粗筛线。结果保存在来宾单独的 `capacity.*/capacity.json` 和 `back.log`。预检通过也要保留正式队列的四方首尾对照。
+
+独立的 `capacity` 命令收到完整结果后会自动写入 Fedora 的 `bench/overnight/capacity.XXXXXXXX/`，超出容差也保留。除来宾的两个文件外，[宿主采样](host_capacity.py)另写 `host.json`。在收到来宾开始与结束标记之间约每 500 ms 读取一次各核运行时间、频率、电源偏好、供电状态和包温度，缺失传感器留空。只记录测量数据，不保存 SSH 终端内容。宿主与来宾通过标记粗略对齐，存在传输延迟。
+
+`host.json` 的 `summary` 对比首秒和第 3 秒后的忙核频率及来宾逐秒吞吐。忙核指采样间隔内忙时占比至少 60% 的逻辑 CPU，先对每个时刻的忙核取频率中位数，再对时段取中位数。频率快照和逐秒吞吐仅供排查，预检仍使用完整运行的最终计数。随正式队列执行的 `--check-capacity` 只在来宾留档。旧预检可从 `status` 查到，按目录名取回，例如 `python3 Tests/after_night1.py fetch capacity.7n1c23w9`。旧记录没有同步宿主数据，已有本地目录不会被覆盖。
+
+若预检发现漂移，优先核对宿主供电、电源模式、频率限制、并发负载和 VM 配置。先恢复可比环境或单独建立新基线。去掉第二条的 `--preview` 会先预检，通过后才真实启动两个细测时段并切换调度器。预检失败时不会创建新细测队列。
+
+### 采样间隔对照
+
+运行 `python3 -m Tests.sampling_study plan` 预览。正式实验需要完成容量排查，准备好 Wisp 来宾的完整仓库、VM 配置、核心 Collector、模型依赖、`gi` 和已复制的可信压力模型。下例在来宾 root 终端通过 systemd 委派给普通用户，只观察默认策略。需确保 wisp 可以写入结果目录。
+
+```sh
+cd /opt/Wisp
+systemd-run --quiet --wait --pty --collect \
+  -p User=wisp -p Delegate=yes -p DelegateSubgroup=manager \
+  --working-directory=/opt/Wisp --setenv=PATH=/usr/local/bin:/usr/sbin:/usr/bin \
+  /opt/Wisp/.venv/bin/python -m Tests.sampling_study run --profile full \
+  --model Agent/Model/results/night1.Lz0E9F7Q/activity/recent-pressure-outcome-forest \
+  --output results/sampling-full
+```
+
+- `full` 对 300 → 1400 → 300 和反向轨迹各跑两轮。三档间隔为 250、500、1000 ms。首轮随机设置顺序，第二轮反序。按每段 60 秒和每条轨迹前冷却 30 秒计算约 42 分钟。可用 `--profile smoke` 和单独的输出目录联调，约 7.5 分钟。两个阶段之间会重启负载进程，Agent 和采集器连续运行。模型看不到 RPS 和阶段边界。
+- 每秒做一次判断，窗口固定为 5 秒。按两个负载共同运行的真实区间评分。第一次有效输出可能包含上一段数据，另报首次完全位于新阶段的窗口、首次有训练支持的完整窗口和首个通过确认的建议。首段冷启动不纳入阶段变化配对。建议就绪不代表实际发生切换。
+- `report.md` 和 `report.json` 保存实际采样间隔、单核 CPU 占用、缺窗率和相邻有效窗口的执行建议变化率。Agent CPU 时间扣除测试进程管理，Collector 单独按回收时的 CPU 时间统计。缺窗包括被丢弃且未写入决策日志的时隙。越界保持单列。只有三档均有有效轨迹的组参与配对，技术错误保留原因。若某项响应未出现，报告配对分母，不将其计成零延迟。
+- 可在本地运行 `python3 -m Tests.sampling_study report results/sampling-full` 从原始记录重建报告。优先比较同一轨迹下的缺窗、支持率、延迟和开销。未见稳定收益时保留 1000 ms。
+- 使用结果模型的新观察目录会自动执行[同一日志的映射回放](../Agent/Model/docs/OUTCOMES.md#一份观察日志对照多组映射参数)。每档采样间隔只需原计划的轨迹，映射变体不额外启动负载。先连续回放整段，再按真实负载时刻分段，避免边界信息进入决策。`report.json` 中的 `mappings` 和 Markdown 表格排除冷启动，按间隔给出首次目标相同时的就绪时间差、新增或失去就绪的阶段数、改换目标次数及稳态建议变化次数差。保持 default 的观察不能验证真实回切和切换代价。
+
 ## 1. 预算和取舍
 
 | 阶段 | 每个时段的混合点 | 两个时段合计尝试 | 两个时段合计预算 | 用途 |
@@ -32,7 +84,7 @@
 
 - **只做诊断**可在 42 分 30 秒停下。加第一轮粗测共 3 小时 48 分 45 秒。只有一次观测时只报告现象。
 - **推荐**按 `pilot 1 → coarse 1 → pilot 2 → coarse 2` 跑完开发段，耗时约 7 小时 38 分。中间隔着别的负载就能拉开重复时段，无需空等一夜。冻结模型和阈值后跑两轮 `holdout`，静态共 368 次、10 小时 05 分。加 3 小时动态验证、15 分钟首次联调和 1 小时离线分析，约 **14 小时 20 分**。
-- **有余量**时，先从粗测报告选 1–2 个中心，最多 6 个。全部细测须在冻结前完成。若计划跑 `transfer`，冻结后按 `holdout 1 → transfer 1 → transfer 2 → holdout 2` 平衡顺序。五个静态阶段全部跑满共 616 次、16 小时 52 分 30 秒。加上动态、采样、额外的转换与跨应用实验、首次联调和分析，约 27 小时机时。转换与跨应用需要先补工具，预算不含开发和部署。
+- **有余量**时，先从粗测报告选 1–2 个中心，最多 6 个。全部细测须在冻结前完成。若计划跑 `transfer`，冻结后按 `holdout 1 → transfer 1 → transfer 2 → holdout 2` 平衡顺序。五个静态阶段全部跑满共 616 次、16 小时 52 分 30 秒。加上动态、采样、额外的转换与跨应用实验、首次联调和分析，约 27 小时机时。跨应用需要先补工具，预算不含开发和部署。
 - **72 小时是从首次预检起算的墙钟预算**，含等待、补测和分析。建议 36 小时内结束常规实验，最多另留 12 小时处理故障和复核，余下 24 小时留给环境延误和整理。每个新时段开始前按实测速率核算剩余时间，先保留盲测、动态验证和整理时间。放不下完整时段就跳过可选项。脚本逐段启动，未设置全局自动倒计时。
 
 ## 2. 为什么这样取点
@@ -126,26 +178,48 @@ python3 -m Tests.stage_report "$holdout1" "$holdout2" \
 
 ## 5. 动态验证和可选扩展
 
-**优先用 3 小时验证闭环。** 在同一来宾、带 cgroup 委派的普通用户环境中使用 [online_demo](../Agent/Model/Switcher/online_demo.py)。固定 VM 模板的前后台 14/14 和每段 60 秒，跑 `300 → 1400 → 300` 和 `1400 → 300 → 1400` 两条轨迹。每条轨迹按随机顺序跑四个固定策略、`observe` 和 `auto`，重复三个时段。总计 36 场，每场预算 5 分钟，含 180 秒负载、启动、收尾和至少 30 秒冷却。若先做筛查，只跑两个轨迹各一轮，共约 1 小时。静态开发段可用于检查这类负载是否有切换机会，不能看完盲测再改轨迹。
+正式闭环使用[自动五方对照](README.md#比赛对照测试)，在同一来宾执行四种固定策略和 `auto`。默认 `full` 覆盖双向 300、1400 RPS 轨迹各三轮，前后台 14/14，每段 60 秒，共 30 场。负载和冷却约 105 分钟，另计准备、切换和恢复。各阶段重启负载，Agent 的观察窗口、平滑和驻留状态跨段保留。首窗、切换及恢复前的所有负载成绩计入整段。另用 [online_demo](../Agent/Model/Switcher/online_demo.py) 做逐段影子演示，它在阶段之间清空观察窗口。
+
+### 回切开发轨迹
+
+首晚 14/14 的 450、1050、1800 RPS 共六轮，default 均未达标。仅改变前台目标可能一直没有回切机会。首晚 1050 RPS 下，14/14 的 Rusty 两轮均达标，14/4 的四种策略均达标且 default 后台两轮都比最快的 SCX 快约 13%。据此设计 `return`，固定 14 个前台工作线程与 1050 RPS，后台按 14 → 4 → 14 和反方向变化。两条轨迹各一轮、每种策略一次，共 10 场，约 35 分钟另计准备和恢复。仅供开发，勿合入正式报告。
+
+在仓库根目录运行 `python3 -m Tests.competition plan --profile return` 预览。通过[容量预检](#跨时段容量检查)、完成普通用户权限配置并将可信模型复制到来宾后，可在来宾 root 终端运行下面的示例。该命令在专用 Wisp 来宾实际切换调度器。
 
 ```sh
-cfg=Bench/Mixbench/mixtest.vm.json
-model=Agent/Model/results/staged/joint-lightgbm
-python3 -m Agent.Model.Switcher.online_demo observe --model "$model" --config "$cfg" --rps 300 1400 300
-# 核对采样和恢复状态后，在隔离的比赛来宾独立运行各对照
-python3 -m Agent.Model.Switcher.online_demo default --config "$cfg" --rps 300 1400 300
-python3 -m Agent.Model.Switcher.online_demo scx_lavd --allow-switch --config "$cfg" --rps 300 1400 300
-python3 -m Agent.Model.Switcher.online_demo auto --allow-switch --model "$model" --config "$cfg" --rps 300 1400 300
+cd /opt/Wisp
+systemd-run --quiet --wait --pty --collect \
+  -p User=wisp -p Delegate=yes -p DelegateSubgroup=manager \
+  --working-directory=/opt/Wisp --setenv=PATH=/usr/local/bin:/usr/sbin:/usr/bin \
+  /opt/Wisp/.venv/bin/python -m Tests.competition run --profile return \
+  --model Agent/Model/results/night1.Lz0E9F7Q/grouped-frontend/forest-xgboost \
+  --output results/return-baseline --allow-switch
 ```
 
-将 `scx_lavd` 换为 `scx_bpfland`、`scx_rusty` 补齐固定对照。`--allow-switch` 会真实改变内核调度器，先确认无外部 SCX，检查每场 `final-kernel.json` 恢复成功。主模型固定 1 秒采集、5 秒窗口、EMA 0.4、连续两个新窗确认、换策后至少驻留 30 秒。未标定切换成本时明确记录为空。比较每条轨迹前台达标段数、每段 p99 和实际 RPS、共同达标时的后台进度、切换次数、恢复耗时、失败和回退。若某段没有切换机会，记录保持，不能算成功返回。整场计入首窗和换策期间的影响。优先报告相对 default 和最佳固定策略的配对差异，若只超过 default 要写明。
+基线沿用 1000 ms 采集、5 秒窗口、1 秒决策、EMA 0.4、连续两次确认和切换后最短驻留 30 秒。先检查回切机会及缺测。若需验证影子对照，在另一个输出目录复用相同种子，加 `--mapping` 指向仅含 `{"back_front_tolerance": 0.02}` 的 JSON。比较实际返回、停留、反向切换和整段达标及后台收益。[历史回放](../Agent/Model/docs/DRIFT.md#前台达标与后台收益的分开验证)没有计入真实切换成本。
 
-现有演示会在每段重启负载和采集器并重置平滑窗口，连续保留调度器控制状态。需要从 `front.log`、`back.log`、`completed.json` 和决策日志汇总每段原生成绩。它能检验分段闭环，无法直接提供连续服务的逐秒违约率或指定时点 A→B 的代价。
+### 定时切换代价
+
+预览用 `python3 -m Tests.transition_study plan`。在相同的专用来宾、容量和委派条件下，准备好 VM 配置、原版 schbench 及其固定提交的源码、gcc、sysbench 和 SCX。脚本校验源码后在新结果目录编译诊断副本，正式二进制保持原样。以下命令真实切换全机调度器。
+
+```sh
+cd /opt/Wisp
+systemd-run --quiet --wait --pty --collect \
+  -p User=wisp -p Delegate=yes -p DelegateSubgroup=manager \
+  --working-directory=/opt/Wisp --setenv=PATH=/usr/local/bin:/usr/sbin:/usr/bin \
+  /opt/Wisp/.venv/bin/python -m Tests.transition_study run --profile smoke \
+  --config Bench/Mixbench/mixtest.vm.json --output results/transitions-smoke --allow-switch
+```
+
+- `smoke` 在 300 RPS 运行 4 场，约 8.3 分钟。通过后改用 `--profile full --output results/transitions-full`，300 和 1400 RPS 各三组，共 24 场，约 50 分钟，另计准备和恢复。默认 A 为 default，B 为 LAVD。可另用 `--other scx_rusty` 和新目录补测。每组随机排列 A→A、A→B、B→B、B→A，保持组不重载。
+- 前后台连续运行 95 秒。以后启动一方的执行时刻为起点，30 秒时发起动作，保留 60 秒观察期与 5 秒余量。动作偏移超过 100 ms、负载覆盖不全、原始日志异常或调度器状态不符时停止。每个方向比较动作前 25 秒的同起点后台速度，倍率超过 1.10 时排除该配对。
+- [前台探针](transition_trace.h)在线程本地记录请求结束时刻和原生延迟桶，结束后写出。重算整场 p99 和 RPS 核对原生结果。每 5 秒按配置门槛单独判定，默认 RPS 在目标 ±2% 内且 p99 ≤ 30 ms。5 秒达标时间仅用于诊断，正式成绩使用原版整段结果。记录请求有额外开销。后台按 sysbench 逐秒 EPS 与观察区间的重叠时长积分，起点用执行时间近似，不能精确还原逐事件时间。
+- `python3 -m Tests.transition_study report results/transitions-smoke` 复查证据并生成报告。在动作后 5、15、30、60 秒分别报告相对保持 A 的净变化、相对稳定 B 的损失。设累计事件数为 E，后台等效损失秒为 `h × (E_BB − E_AB) / E_AA`，与[映射层](../Agent/Model/docs/JOINT.md#收益与切换代价)使用相同分母。前台损失为 B→B 与 A→B 达标秒数之差。报告保留负值和缺测，不自动写入 `switch_costs`。确认耗时包含稳定等待，不能代替损失。
 
 | 可选项 | 实验设计 | 预算 |
 | --- | --- | ---: |
 | 采样频率 | 只用压力模型，`observe` 下针对两条相同轨迹各跑 2 轮，随机比较 `--sample-interval-ms 1000/500/250`。比较 Agent CPU、缺窗、决策变化和首次反应时间。仍按 1 秒决策，没有稳定改善就保留 1000 ms | 12 场，约 1 小时 |
-| 真实转换成本，需连续发压与定时动作工具 | 先做 default↔LAVD 两个方向。低、高两档各 3 组成对试验，每组随机排列 A→A 和 A→B。连续运行相同负载，前 30 秒保持 A，动作后比较 5、15、30、60 秒累计达标时间与后台事件数。另用同场景稳定 B 估算过渡额外损失，避免把 B 的长期优势重复计入代价。加载时间单列 | 24 场 × 3 分，约 72 分钟 |
+| [真实转换成本](#定时切换代价) | 相同连续负载下双向比较保持和切换，两组固定对照共用 | 24 场约 50 分钟，另计准备和恢复 |
 | 跨应用，需独立 HTTP 发压端 | 保留 sysbench，前台换成固定开环 HTTP 服务。先用 default 校准可持续容量 C，固定服务自己的 SLO。按 0.4、0.75、0.95 C 和后台 4/14 线程，四个固定策略及冻结 Agent 各跑 3 轮。记录计划到达、实际发出、完成、超时和端到端 p99。整类服务留出 | 校准 30 分钟，90 场 × 2 分，约 3.5 小时 |
 
 如果盲测和动态结果仍无法超过固定 LAVD，下一笔预算优先用于查明哪些负载需要离开 LAVD，以及错误切换的真实损失。继续增加相同稳态网格的密度放在最后。

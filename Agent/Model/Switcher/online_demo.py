@@ -6,14 +6,16 @@ import subprocess
 import sys
 import time
 from contextlib import ExitStack
+from dataclasses import asdict
 from pathlib import Path
 
-from Agent.Model.features import POLICIES, read_json
+from Agent.Model.features import POLICIES, read_json, write_json
 from Agent.Model.predictor import PolicyPredictor
 from Agent.Model.sampling import INTERVALS_MS, check_interval
 from Agent.Model.data.records import observation
 from Agent.Model.Switcher.mapping import Gate, MappingConfig, select
-from Agent.Model.Switcher.online import check_environment, decide_online, observation_schema, rows
+from Agent.Model.Switcher.online import check_environment, decide_online, fixed_observer, observation_schema, rows
+from Agent.Model.Switcher.shadow import phase_report
 
 
 def replay(path, predictor, mapping=None):
@@ -55,7 +57,7 @@ os.execv(sys.argv[1], sys.argv[1:])
 '''
 
 
-def run_phase(folder, cfg, predictor, switcher, interrupts, mode):
+def run_phase(folder, cfg, predictor, switcher, interrupts, mode, *, shadows=()):
     from Bench.Compile.compilebench_runner.metrics import BuildCgroup
     from Bench.Mixbench.mixbench_runner import collector, configuration
 
@@ -98,8 +100,9 @@ def run_phase(folder, cfg, predictor, switcher, interrupts, mode):
                 raise RuntimeError('Collector exited early; see collector.log')
             return all(job.poll() is None for job in jobs.values())
 
-        if mode in ('observe', 'auto'):
-            decide_online(folder, predictor, switcher, alive, mode, start)
+        if predictor is not None:
+            decision_mode = 'auto' if mode == 'auto' else 'observe'
+            decide_online(folder, predictor, switcher, alive, decision_mode, start, shadows=shadows)
         else:
             while alive():
                 switcher.controller.verify(switcher.state)
@@ -110,10 +113,14 @@ def run_phase(folder, cfg, predictor, switcher, interrupts, mode):
         switcher.controller.verify(switcher.state)
         completed = dict(mode=mode, start_ns=start, end_ns=time.monotonic_ns(),
                          final=switcher.state, rps=cfg['rps'], cpus=cfg['cpus'])
-    (folder / 'completed.json').write_text(json.dumps(completed))
+    if predictor is not None and mode != 'auto':
+        summary = phase_report(folder, [predictor, *shadows], start)
+        write_json(folder / 'shadow.json', summary)
+        print('Fixed-policy observations:', summary, flush=True)
+    write_json(folder / 'completed.json', completed)
 
 
-def live(args, predictor):
+def live(args, predictor, *, shadows=()):
     from Agent.Model.Switcher.switcher import Switcher
     from Bench.Compile.compilebench_runner.cli import acquire_lock, scheduler_specs
     from Bench.Compile.compilebench_runner.control import BatchScheduler
@@ -127,10 +134,17 @@ def live(args, predictor):
     root.mkdir(parents=True)
     print('Results:', root, flush=True)
     phases = [configuration.load_config(args.config, rps=rps) for rps in args.rps]
-    if predictor is not None:
-        check_interval(observation_schema(predictor), args.sample_interval_ms * 10**6)
+    mapping = args.mapping or MappingConfig()
+    models = [predictor, *shadows] if predictor is not None else []
+    for model in models:
+        check_interval(observation_schema(model), args.sample_interval_ms * 10**6)
         for phase in phases:
-            check_environment(predictor, phase['cpus'], automatic=args.mode == 'auto')
+            check_environment(model, phase['cpus'], automatic=args.mode == 'auto')
+    write_json(root / 'run.json', dict(mode=args.mode, mapping=asdict(mapping),
+               sample_interval_ms=args.sample_interval_ms, rps=args.rps,
+               models=[dict(name=model.model_name, directory=str(path.resolve()))
+                       for model, path in zip(models, [args.model, *args.shadow_model] if models else [],
+                                              strict=True)]))
     obj = collector.SOURCE / 'bench/build/scheduler.bpf.o'
     binary = obj.parent / 'libbpf/wisp-collector'
     if not obj.is_file() or not binary.is_file():
@@ -148,17 +162,22 @@ def live(args, predictor):
             stack.callback(controller.close)
             controller.open()
         if args.mode in POLICIES[1:]:
-            from types import SimpleNamespace
             state = controller.select(args.mode, root / 'scheduler.log')
-            switcher = SimpleNamespace(controller=controller, state=state)
+            switcher = fixed_observer(controller, args.mode, state, mapping)
+        elif args.mode == 'auto':
+            switcher = Switcher(controller, root / 'scheduler.log', mapping=mapping)
         else:
-            switcher = Switcher(controller, root / 'scheduler.log', mapping=args.mapping or MappingConfig())
+            state = controller.initial()
+            if state['state'] != 'disabled' or state['ops'] is not None or state['switch_all'] != '0':
+                raise RuntimeError('Expected a clean default policy before observation')
+            switcher = fixed_observer(controller, 'default', state, mapping)
         for index, cfg in enumerate(phases, 1):
             cfg.update(sample_interval_s=args.sample_interval_ms / 1000,
                        collector=dict(binary=str(binary), bpf_object=str(obj),
                                       authorized=True, runqueue_verified=False))
             print('Phase', index, 'RPS:', cfg['rps'], 'CPUs:', cfg['cpus'], flush=True)
-            run_phase(root / f'phase-{index:02d}', cfg, predictor, switcher, interrupts, args.mode)
+            run_phase(root / f'phase-{index:02d}', cfg, predictor, switcher, interrupts, args.mode,
+                      shadows=shadows)
     final = Scheduler().initial()
     print('Final kernel:', final)
     if final['state'] != 'disabled' or final['ops'] is not None or final['switch_all'] != '0':
@@ -171,6 +190,8 @@ def main():
     parser.add_argument('mode', choices=('replay', 'observe', 'auto', *POLICIES))
     parser.add_argument('--attempt', type=Path)
     parser.add_argument('--model', type=Path, help='Trusted Wisp model directory; required for prediction')
+    parser.add_argument('--shadow-model', type=Path, action='append', default=[],
+                        help='Also score this trusted model on the same live samples without applying it')
     parser.add_argument('--config', type=Path, default=Path('Bench/Mixbench/mixtest.json'))
     parser.add_argument('--rps', type=int, nargs='+', default=[250])
     parser.add_argument('--mapping', type=Path, help='JSON settings for action scoring models')
@@ -183,8 +204,10 @@ def main():
         parser.error('Changing the kernel scheduler requires --allow-switch')
     if args.mode == 'replay' and not args.attempt:
         parser.error('replay requires --attempt')
+    if args.shadow_model and (not args.model or args.mode == 'replay'):
+        parser.error('--shadow-model requires --model and a live experiment')
     predictor = None
-    if args.mode not in POLICIES:
+    if args.mode not in POLICIES or args.model:
         if not args.model:
             parser.error('Pass --model with a trusted Wisp model directory')
         predictor = PolicyPredictor.load(args.model)
@@ -197,7 +220,7 @@ def main():
     if args.mode == 'replay':
         replay(args.attempt, predictor, args.mapping)
     else:
-        live(args, predictor)
+        live(args, predictor, shadows=[PolicyPredictor.load(p) for p in args.shadow_model])
 
 
 if __name__ == '__main__':

@@ -22,6 +22,13 @@ CGROUP_METRICS = {
     "fg_cpu_cores_used", "bg_cpu_cores_used", "fg_cpu_psi_some_pct", "bg_cpu_psi_some_pct",
 }
 PRESSURE_METRICS = {"cpu_usage_mean", "runnable_per_cpu", "cpu_psi_some_pct"} | CGROUP_METRICS
+EVENT_METRICS = PRESSURE_METRICS | {"context_switches_per_sec", "sched_wakeups_per_sec"}
+FEATURE_PROFILES = {
+    "full": None,
+    "pressure": PRESSURE_METRICS,
+    "events": EVENT_METRICS,
+    "activity": EVENT_METRICS | {"sched_wakeup_latency_p95_us"},
+}
 WEIGHTED = {
     "cpu_usage_mean", "cpu_psi_some_pct", "context_switches_per_sec",
     "io_psi_some_pct", "fg_cpu_cores_used", "bg_cpu_cores_used",
@@ -85,14 +92,22 @@ def feature_schema(registry):
     }
 
 
-def observation_contract(registry=INDICATOR_REGISTRY, *, include_cgroup=False, pressure_only=False):
+def observation_contract(registry=INDICATOR_REGISTRY, *, include_cgroup=False, pressure_only=False,
+                         profile=None):
     """Project the Collector schema without changing feature order or policy encoding."""
+    if profile is None:
+        profile = "pressure" if pressure_only else "full"
+    if profile not in FEATURE_PROFILES or (pressure_only and profile != "pressure"):
+        raise ValueError(f"Invalid observation profile: {profile}")
+    selected = FEATURE_PROFILES[profile]
     obs = feature_schema(registry)
+    if selected and not (selected - CGROUP_METRICS) <= set(obs["metrics"]):
+        raise ValueError(f"Collector does not support the {profile} profile")
     for name in sorted(obs["metrics"]):
         if not include_cgroup and name in CGROUP_METRICS:
             reason = "Requires matching workload cgroups"
-        elif pressure_only and name not in PRESSURE_METRICS:
-            reason = "Excluded from CPU pressure features"
+        elif selected is not None and name not in selected:
+            reason = f"Excluded from CPU {profile} features"
         else:
             continue
         del obs["metrics"][name]

@@ -9,8 +9,11 @@ import unittest
 from unittest.mock import Mock, patch
 
 from Agent import main as agent
-from Agent.Model.features import Sample, write_json
+from Agent.Model.features import POLICIES, Sample, read_json, window_vector, write_json
+from Agent.Model.scoring import Outcome, ScoredWindow
 from Agent.Model.Switcher import online, online_demo, switcher
+from Agent.Model.Switcher.observe_replay import compare
+from Agent.Model.Switcher.shadow import phase_report, summarize
 from Bench.Compile.compilebench_runner.interrupts import Interrupts
 from mock_predictor import MockPredictor
 
@@ -135,6 +138,129 @@ class AgentTest(unittest.TestCase):
         self.assertFalse(controller.changed)
         self.assertIn('ready', [event['shadows'][0]['action'] for event in events])
 
+    def test_fixed_scx_observation_compares_models_without_applying(self):
+        controller = Controller()
+        state = controller.select('scx_lavd', self.out / 'scheduler.log')
+        shadow = MockPredictor()
+        shadow.targets = ('scx_rusty',)
+        clock = SimpleNamespace(now=NS)
+        clock.monotonic_ns = lambda: clock.now
+
+        def ticks(*args, **kwargs):
+            for second in range(2, 36):
+                clock.now = second * NS
+                yield sample(self.predictor, second)
+
+        with patch.object(online, 'time', clock), patch.object(online_demo, 'time', clock), \
+                patch.object(online, 'rows', ticks), redirect_stdout(StringIO()):
+            observer = online_demo.fixed_observer(controller, 'scx_lavd', state, online_demo.MappingConfig())
+            self.assertFalse(hasattr(observer, 'apply'))
+            online.decide_online(self.out, self.predictor, observer, lambda: True, 'observe', NS,
+                                 shadows=[shadow])
+        report = phase_report(self.out, [self.predictor, shadow], NS)
+        self.assertEqual(controller.changed, ['scx_lavd'])
+        self.assertEqual(report['current'], 'scx_lavd')
+        first, other = report['models']
+        self.assertEqual(first['first_target'], 'scx_bpfland')
+        self.assertEqual(other['first_target'], 'scx_rusty')
+        self.assertEqual(first['first_ready_s'], 30)
+        self.assertEqual(other['first_ready_s'], 30)
+        self.assertEqual(other['vs_primary'], dict(common=30, different_target=30, different_action=5))
+
+    def test_scx_replay_uses_real_residence_clock_and_separate_shadow_state(self):
+        class Scores(MockPredictor):
+            def __init__(self, target):
+                super().__init__()
+                self.schema["task"] = "outcomes"
+                self.target = target
+
+            def score_actions(self, current, samples, bounds):
+                _, (left, right) = window_vector(current, samples, self.schema["observation"], bounds=bounds)
+                actions = dict.fromkeys(p for p in POLICIES if p != current)
+                actions[self.target] = Outcome(.6, 0, .1, 5)
+                return ScoredWindow(current, left, right, "outcomes", actions)
+
+        model, other = Scores("default"), Scores("scx_rusty")
+        ctl = Controller()
+        state = ctl.select("scx_lavd", self.out / "scheduler.log")
+        clock = SimpleNamespace(now=NS)
+        clock.monotonic_ns = lambda: clock.now
+
+        def ticks(*args, **kwargs):
+            for t in range(12, 49):
+                clock.now = t * NS
+                yield sample(model, t)
+
+        with patch.object(online, "time", clock), patch.object(online, "rows", ticks), redirect_stdout(StringIO()):
+            observer = online.fixed_observer(ctl, "scx_lavd", state, online_demo.MappingConfig())
+            online.decide_online(self.out, model, observer, lambda: True, "observe", 11*NS, shadows=[other])
+        meta = read_json(self.out / "observation.json")
+        events = [json.loads(s) for s in (self.out / "decisions.jsonl").read_text().splitlines()]
+        primary, shadow = compare(meta, events)["models"]
+        self.assertEqual(ctl.changed, ["scx_lavd"])
+        self.assertEqual(primary["settings"]["baseline"]["first_ready_s"], 20)
+        self.assertEqual(primary["settings"]["baseline"]["first_target"], "default")
+        self.assertEqual(shadow["settings"]["baseline"]["first_target"], "scx_rusty")
+        self.assertEqual(shadow["settings"]["residence_s=15"]["first_ready_s"], 6)
+        self.assertEqual(shadow["settings"]["residence_s=45"]["first_ready_s"], 35)
+        events[-1]["shadows"][0].pop("raw")
+        with self.assertRaisesRegex(ValueError, "raw"):
+            compare(meta, events)
+
+    def test_slow_shadow_cannot_leave_other_models_with_fresh_decisions(self):
+        clock = SimpleNamespace(now=NS)
+        clock.monotonic_ns = lambda: clock.now
+        earlier, slow = MockPredictor(), MockPredictor()
+        original = slow.predict_policy
+
+        def delay(*args, **kwargs):
+            result = original(*args, **kwargs)
+            if clock.now == 7*NS:
+                clock.now += 2*NS
+            return result
+
+        def ticks(*args, **kwargs):
+            for second in range(2, 8):
+                clock.now = second*NS
+                yield sample(self.predictor, second)
+
+        with patch.object(online, 'time', clock), patch.object(online, 'rows', ticks), \
+                patch.object(slow, 'predict_policy', delay), patch.object(online_demo, 'time', clock), \
+                redirect_stdout(StringIO()):
+            ctl = Controller()
+            obs = online_demo.fixed_observer(ctl, 'default', ctl.initial(), online_demo.MappingConfig())
+            online.decide_online(self.out, self.predictor, obs, lambda: True, 'observe', NS,
+                                 shadows=[earlier, slow])
+        event = json.loads((self.out / 'decisions.jsonl').read_text().splitlines()[-1])
+        self.assertEqual([r['action'] for r in [event, *event['shadows']]], ['discard'] * 3)
+        self.assertEqual(event['shadows'][1]['inference_ms'], 2000)
+
+    def test_comparison_requires_same_window_and_constant_policy(self):
+        _, events = self.simulate('observe', shadows=[MockPredictor()])
+        names = [self.predictor.model_name] * 2
+        baseline = summarize(events, names, NS)['models'][1]['vs_primary']
+        self.assertEqual(baseline['different_action'], 0)
+        events[-1]['shadows'][0]['window_start_ns'] += 1
+        changed = summarize(events, names, NS)['models'][1]['vs_primary']
+        self.assertEqual(changed['common'], baseline['common'] - 1)
+        events[-1]['after'] = 'scx_rusty'
+        with self.assertRaisesRegex(ValueError, 'fixed-policy'):
+            summarize(events, names, NS)
+
+    def test_fixed_experiment_shadow_cli(self):
+        models = [MockPredictor(), MockPredictor()]
+        cmd = ['online_demo', 'scx_rusty', '--model', 'first', '--shadow-model', 'second']
+        with patch.object(online_demo.os, 'getuid', return_value=1000), \
+                patch.object(online_demo.PolicyPredictor, 'load', side_effect=models), \
+                patch.object(online_demo, 'live') as live, redirect_stdout(StringIO()):
+            with patch('sys.argv', cmd), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                online_demo.main()
+            live.assert_not_called()
+            with patch('sys.argv', [*cmd, '--allow-switch']):
+                online_demo.main()
+            self.assertIs(live.call_args.args[1], models[0])
+            self.assertEqual(live.call_args.kwargs['shadows'], models[1:])
+
     def test_observe_never_switches(self):
         controller, events = self.simulate('observe')
         self.assertIn('would_switch', [e['action'] for e in events])
@@ -201,6 +327,7 @@ class AgentTest(unittest.TestCase):
         period = NS
         for event in events:
             if event['action'] == 'switched':
+                self.assertGreaterEqual(event['confirmed_ns'], event['evaluated_ns'])
                 self.assertGreaterEqual(event['window_start_ns'], period)
                 if period == NS:
                     self.assertEqual(event['decision_ns'], 7*NS)

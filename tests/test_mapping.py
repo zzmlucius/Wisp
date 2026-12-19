@@ -17,6 +17,30 @@ def window(t, values, *, current=DEFAULT, kind="outcomes"):
 
 
 class MappingTests(unittest.TestCase):
+    def test_configurable_confirmation_requires_distinct_fresh_windows(self):
+        gate = Gate(MappingConfig(confirmations=3, alpha=1))
+        def step(t, target=LAVD):
+            event = window(t, {target: .9}, kind="pairwise")
+            return gate.evaluate(event, DEFAULT, 0, t * NS)
+        self.assertEqual(step(6)[0], "wait_confirmation")
+        self.assertEqual(step(7)[1]["confirmation_count"], 2)
+        self.assertEqual(step(8, BPF)[1]["confirmation_count"], 1)
+        self.assertEqual(step(9, BPF)[1]["confirmation_count"], 2)
+        self.assertEqual(step(9, BPF)[0], "discard")
+        self.assertEqual(step(10, BPF)[1]["confirmation_count"], 1)
+        self.assertEqual(step(12, BPF)[1]["confirmation_count"], 1)
+        self.assertEqual(step(13, BPF)[0], "wait_confirmation")
+        self.assertEqual(step(14, BPF)[0], "ready")
+
+    def test_single_confirmation_still_obeys_residence(self):
+        gate = Gate(MappingConfig(confirmations=1))
+        self.assertEqual(gate.check(window(6, {LAVD: .9}, kind="pairwise"), DEFAULT, 0, 6*NS), "ready")
+        event = window(12, {DEFAULT: .9}, current=LAVD, kind="pairwise")
+        self.assertEqual(gate.check(event, LAVD, 7*NS, 12*NS), "cooldown")
+        for value in (True, 1.5, 0, -1):
+            with self.assertRaises(ValueError):
+                MappingConfig(confirmations=value)
+
     def test_foreground_priority_and_conditional_progress(self):
         rescue = Outcome(.35, .04, .2, 7)
         progress = Outcome(.02, .01, .93, 8, math.log(1.2), 5)
@@ -27,6 +51,19 @@ class MappingTests(unittest.TestCase):
                     replace(progress, harm=.03), replace(progress, log_gain=math.log1p(.05))):
             self.assertEqual(select(window(6, {BPF: bad}))["predicted_policy"], DEFAULT)
         self.assertEqual(select(window(6, {BPF: rescue, RUSTY: rescue}))["reason"], "tied_best_score")
+
+    def test_background_tolerance_preserves_risk_and_net_gain_guards(self):
+        cfg = MappingConfig(back_front_tolerance=.02)
+        progress = Outcome(0, .02, .85, 8, math.log1p(.1), 5)
+        self.assertEqual(select(window(6, {BPF: progress}))["predicted_policy"], DEFAULT)
+        self.assertEqual(select(window(6, {BPF: progress}), cfg)["predicted_policy"], BPF)
+        for bad in (replace(progress, raw_harm=.11), replace(progress, both_pass=.79),
+                    replace(progress, harm=.021), replace(progress, log_gain=math.log1p(.05))):
+            self.assertEqual(select(window(6, {BPF: bad}), cfg)["predicted_policy"], DEFAULT)
+        costly = replace(cfg, switch_costs={f"{DEFAULT}->{BPF}": dict(front_loss_s=.1, back_loss_s=0.)})
+        self.assertEqual(select(window(6, {BPF: progress}), costly)["predicted_policy"], DEFAULT)
+        with self.assertRaises(ValueError):
+            MappingConfig(back_front_tolerance=.11)
 
     def test_pairwise_ewma_and_missing_candidate(self):
         gate = Gate()

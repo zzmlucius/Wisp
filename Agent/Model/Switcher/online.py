@@ -3,11 +3,22 @@ import csv
 import json
 import os
 import time
+from collections import deque
+from dataclasses import asdict
+from types import SimpleNamespace
 
 from ..data.records import number
-from ..features import Sample, read_json
+from ..features import Sample, read_json, write_json
 from ..sampling import check_interval, model_samples
 from .mapping import Gate, MAX_WINDOW_AGE_NS, infer
+
+
+def fixed_observer(controller, policy, state, mapping):
+    """Keep the real policy epoch but expose no apply method to the observer."""
+    controller.verify(state)
+    return SimpleNamespace(controller=controller, policy=policy, state=state,
+                           confirmed_ns=time.monotonic_ns(), samples=deque(maxlen=10),
+                           gate=Gate(mapping, initial=policy == "default"))
 
 
 def observation_schema(predictor):
@@ -48,10 +59,14 @@ def raw_rows(folder, columns, alive):
             raise ValueError('Collector header mismatch')
         previous = 0
         deadline = time.monotonic() + 5
-        while alive():
+        while alive is None or alive():
             offsets = data.tell(), status.tell()
             line, detail = data.readline(), status.readline()
+            if alive is None and not line and not detail:
+                return
             if not line.endswith('\n') or not detail.endswith('\n'):
+                if alive is None:
+                    raise ValueError('Incomplete archived Collector record')
                 data.seek(offsets[0])
                 status.seek(offsets[1])
                 if time.monotonic() > deadline:
@@ -83,6 +98,14 @@ def decide_online(folder, predictor, switcher, alive, mode, start, *, shadows=()
     switcher.samples.clear()
     switcher.gate.reset()
     with (folder / "decisions.jsonl").open("x") as log:
+        # Keep the recorded residence clock even when an automatic run starts on SCX.
+        context = "observation.json" if mode == "observe" else "trajectory.json"
+        write_json(folder / context, dict(
+            mode=mode, start_ns=start, confirmed_ns=switcher.confirmed_ns, current=switcher.policy,
+            initial=switcher.gate.initial, kernel=switcher.state, mapping=asdict(switcher.gate.config),
+            environment=getattr(predictor, "environment", None),
+            models=[dict(name=m.model_name, task=m.schema.get("task")) for m in (predictor, *shadows)]))
+        reset_before = False
         for sample in rows(folder, predictor, alive, shadows=shadows):
             before, old_state = switcher.policy, switcher.state.copy()
             since = max(start, switcher.confirmed_ns)
@@ -91,21 +114,29 @@ def decide_online(folder, predictor, switcher, alive, mode, start, *, shadows=()
                     or now - sample.timestamp_monotonic_ns > MAX_WINDOW_AGE_NS):
                 switcher.samples.clear()
                 switcher.gate.reset()
+                reset_before = True
                 for gate in shadow_gates:
                     gate.reset()
                 continue
             switcher.samples.append(sample)
             switcher.controller.verify(switcher.state)
             args = before, switcher.samples, (since, now)
+            started = time.monotonic_ns()
             primary = score(predictor, *args)
-            comparisons = []
-            for model, gate in zip(shadows, shadow_gates, strict=True):
+            primary_ms = (time.monotonic_ns() - started) / 1e6
+            scores = []
+            for model in shadows:
+                started = time.monotonic_ns()
                 result = score(model, *args)
-                status, other = gate.evaluate(result, before, since, time.monotonic_ns(),
-                                              confirmed_ns=switcher.confirmed_ns)
-                comparisons.append(dict(model=model.model_name, action=status, **other))
-            # Shadow inference and kernel verification can consume the freshness budget.
+                scores.append((result, (time.monotonic_ns() - started) / 1e6))
+            # Compare at one instant. A slow last model must not give earlier
+            # shadows a different freshness or residence decision.
             after_prediction = time.monotonic_ns()
+            comparisons = []
+            for model, gate, (result, elapsed) in zip(shadows, shadow_gates, scores, strict=True):
+                status, other = gate.evaluate(result, before, since, after_prediction,
+                                              confirmed_ns=switcher.confirmed_ns)
+                comparisons.append(dict(model=model.model_name, action=status, inference_ms=elapsed, **other))
             action, pred = switcher.gate.evaluate(primary, before, since, after_prediction,
                                                   confirmed_ns=switcher.confirmed_ns)
             hits += int(action != "discard" and pred["predicted_policy"] is not None)
@@ -122,8 +153,14 @@ def decide_online(folder, predictor, switcher, alive, mode, start, *, shadows=()
             event = dict(sample_ns=sample.timestamp_monotonic_ns, decision_ns=now,
                          current=before, **pred, action=action, after=switcher.policy,
                          before_kernel=old_state, kernel=switcher.controller.snapshot(),
-                         shadows=comparisons, predict_ms=(after_prediction-now)/1e6,
+                         shadows=comparisons, inference_ms=primary_ms, evaluated_ns=after_prediction,
+                         predict_ms=(after_prediction-now)/1e6,
                          apply_ms=(finished-after_prediction)/1e6 if action in ("switched", "fallback") else None)
+            if action == "switched":
+                event["confirmed_ns"] = switcher.confirmed_ns
+            if reset_before:
+                event["reset_before"] = True
+                reset_before = False
             print(json.dumps(event, allow_nan=False), file=log, flush=True)
             print(before, "->", pred["predicted_policy"], action, pred.get("reason", ""), flush=True)
             if action in ("stale", "fallback", "invalid_prediction", "invalid_policy"):
