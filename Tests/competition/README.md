@@ -1,46 +1,62 @@
-# Wisp 协作任务｜自动对照测试与结果分析
+# Wisp 五方闭环对照
 
-**请负责从自动运行到生成报告的完整流程。** 负载变化时，Agent 相比固定调度器能让前台达标率改变多少？双方都达标时，后台吞吐量有何变化？
+实验把 Agent 与四个固定策略放到相同的负载轨迹上。固定策略包括 `default`、`scx_lavd`、`scx_bpfland` 和 `scx_rusty`，都关闭 Agent 的采集和推理。只在 `auto` 场启动 Agent，跨段保留决策状态。前台用 schbench，后台用 sysbench CPU。详见[协作者的联调记录和中断测试](VALIDATION.md)。
 
-你可以用自己的 openEuler 24.03 LTS-SP3 虚拟机和 `6.18.66-wisp618` 内核联调。把 Agent 当作黑盒，无需修改模型或训练。项目负责人用同一脚本和冻结模型在比赛环境复测。不同机器的成绩分开报告。
+## 先看模拟报告
 
-## 开发框架
+从仓库根目录执行。以下命令使用 Python 标准库，既不加载模型，也不切换调度器。输出目录须为新目录。
 
-从 `Tests/competition/` 开始，已有基础代码。请按下表补齐并验收。
-
-| 模块 | 需要交付 |
-|---|---|
-| `plan.py` 编排 | 预览每轮负载、随机顺序、场数和预计时长。固定种子可复现，每组五种策略各跑一次。 |
-| `live.py` 执行 | 在虚拟机跑通五组对照，检查本机配置、切换记录和退出清理。验证中断能定位失败场次、保留日志、恢复默认调度器。 |
-| `report.py` 分析 | 在总体表上增加起始、升压、降压三类对照。首先展示与默认策略的差异，再对比最佳固定策略。列出退化最明显的阶段，链接原始记录。 |
-| `test_portable.py` 回归 | 覆盖缺测、中断、重复 RPS、并列第一和零分母。报告可从原始结果重复生成。 |
-
-## 怎么运行
-
-以下命令在 Wisp 仓库根目录执行。若基线 `eae753b` 尚无框架，先运行 `git apply /路径/Wisp-competition.patch`。也可在协作包解压目录仅做离线测试，把以下三条命令的 `Tests.competition` 改为 `competition`。
-
-```sh
-python3 -m Tests.competition demo --output results/demo
-python3 -m Tests.competition report results/demo
+```bash
+python3 -m Tests.competition plan --profile showcase
+python3 -m Tests.competition demo --profile showcase --output results/showcase-demo
+python3 -m Tests.competition report results/showcase-demo
 python3 -m unittest Tests.competition.test_portable
 ```
 
-虚拟机按仓库 `docs/openeuler-sp3-wisp618/README.md` 准备 SCX、schbench、sysbench、BPF Collector 和委派权限，保留当前代码。将同目录的 `mixtest.vm.json` 复制到 `Bench/Mixbench/`，把 `cpus` 改为来宾全部可用 CPU，按机器调整前后台线程和程序路径。本机配置不提交。
+用浏览器打开 `results/showcase-demo/report.html`。可按场景筛选每一段，在同一行查看五方 RPS、请求 p99 和后台吞吐，沿时间条查看 Agent 的起点和切换确认时刻。模拟中包含一次迟到的切换，用于演示“抵达达标候选”和“整段实际达标”的差别。模拟值不能用于模型排名。
 
-在来宾 root 终端运行下例，按需替换用户名和项目路径。**`--mock` 只模拟决策，仍会真实切换整台虚拟机的调度器。** 请使用专用虚拟机，确认没有其他 SCX 在运行。
+| 配置 | 负载与默认轮数 | 场次 | 五方可比段上限 | 预计时间 |
+|---|---|---:|---:|---:|
+| `smoke` | 800 RPS，1 轮联调 | 5 | 1 | 7.5 分钟 |
+| `return` | 固定 1050 RPS，后台 14 → 4 → 14 及反向，1 轮开发验证 | 10 | 6 | 35 分钟 |
+| `full` | 300 → 1400 → 300 RPS 及反向，3 轮 | 30 | 18 | 105 分钟 |
+| `showcase` | 稳定 A、稳定 B、A → B → A、B → A → B，3 轮 | 60 | 24 | 150 分钟 |
 
-```sh
+按每段 60 秒和每场开始前 30 秒冷却估算，另计初始化、切换和清理。默认种子 618 在每轮打乱轨迹和每组五种方式的顺序，实际顺序以 `plan.json` 为准。`showcase --rounds 1` 约 50 分钟，可先验证一轮。稳态场连续运行一段，变化场每段重启负载，Agent 连续运行。模型看不到场景名称和段边界。
+
+## 选择负载点
+
+`showcase --points 14/4/650 8/14/300` 依次指定 A、B，格式为前台工作线程数/后台线程数/目标 RPS。示例只演示接口。比赛实测先用相同硬件上的独立开发时段确认两个点，建议 A 为 default 稳定达标且有保持价值的点，B 为 default 未达标且同一 SCX 在重复时段都能达标的点。最好在 A 上还能观察返回 default 的机会。未找到分歧时如实报告缺少切换机会。事先选定配置、轮次、种子和模型。挑选过的场景仅验证闭环行为，另留独立盲测检验泛化。
+
+## 在专用 openEuler 来宾运行
+
+按[环境手册](../../docs/openeuler-sp3-wisp618/README.md)准备 openEuler 24.03 LTS-SP3、`6.18.66-wisp618`、SCX、schbench、sysbench、Collector 和委派权限。在 `Bench/Mixbench/mixtest.vm.json` 配置全部可用 CPU、程序路径及 1 秒采集周期。`showcase` 要求 14 个 vCPU，编号 0 至 13。至少先完成一次[短测和恢复检查](VALIDATION.md#在专用虚拟机复现短测)。**联调的 `--mock` 也会切换全机调度器。**
+
+在训练环境用受信的全机联合预测模型准备快照。将完整目录复制到来宾后再次运行 `verify`，核对两端的 `policy_id`。此处 1000 ms 是基线。冻结前按采样实验选择间隔，映射默认读取模型的 `validation.json`，也可在冻结时指定 `--mapping`。快照包含模型输入、环境、映射和采集间隔，加载快照时禁止额外覆盖映射或间隔。仅加载可信来源的模型文件。
+
+```bash
+python3 -m Agent.Model.policy freeze --model path/to/trained-model \
+  --sample-interval-ms 1000 --output results/final-policy
+python3 -m Agent.Model.policy verify results/final-policy
+```
+
+下面在来宾 root 终端运行，委派给 `wisp` 普通用户。示例假定快照放在 `/opt/Wisp/results/final-policy`，Python 环境已安装匹配依赖。请把示例点换成预先确定的负载点。
+
+```bash
+cd /opt/Wisp
 systemd-run --quiet --wait --pty --collect \
   -p User=wisp -p Delegate=yes -p DelegateSubgroup=manager \
   --working-directory=/opt/Wisp --setenv=PATH=/usr/local/bin:/usr/sbin:/usr/bin \
-  /usr/bin/python3 -m Tests.competition run --profile smoke --mock \
-  --output results/vm-smoke --allow-switch
+  /opt/Wisp/.venv/bin/python -m Tests.competition run --profile showcase \
+  --rounds 3 --seed 618 --points 14/4/650 8/14/300 \
+  --model results/final-policy --output results/final --allow-switch
 ```
 
-先确认五场完成、`auto` 有实际切换，每场 `restored=true`。正式评测将 `--mock` 换为 `--model <受信模型目录>`，使用匹配的 Python 环境、`--profile full` 和新输出目录。模拟和联调数据仅验证流程。
+## 验收口径
 
-## 对照与验收
-
-- 前台 schbench，后台 sysbench CPU。短测 800 RPS。完整测试默认 3 轮，每轮跑 `300 → 1400 → 300` 和 `1400 → 300 → 1400`，每段 60 秒，每场冷却 30 秒。只有 `auto` 跨段持续运行 Agent。`default`、`scx_lavd`、`scx_bpfland`、`scx_rusty` 各自固定，全程关闭 Agent 采集和推理。
-- 读取 `plan.json` 和 `block-XX/<mode>/result.json`，按组号和阶段序号配对。实际 RPS 在目标 ±2% 内且请求 p99 ≤ 30 ms 才达标，阈值取自计划。技术缺测单列。最佳固定策略按五方均有效的阶段累计达标数选出，禁止逐段挑赢家。
-- 提交代码、复现命令和一份联调报告。保留 `phases.csv`、`report.json`、`report.md`。完整模拟应有 **30 场、90 条阶段记录、18 个五方可比阶段**。加 `--missing` 模拟一条缺测时应剩 17 个。
+- 保留整个目录、代码版本和实验环境。只有真实模型运行的 `live` 可评价 Agent。模拟和虚拟机脚本联调分别标为 `synthetic` 和 `rehearsal`。不同机器的成绩分开报告。
+- 按组号和段序号配对。整段实际 RPS 落在目标 ±2% 内且请求 p99 ≤ 30 ms 才达标，包含首窗和切换损失。技术缺测与性能未达标分列。报告可用 `python3 -m Tests.competition report 结果目录` 重建。
+- `report.md` 先给出与 default 双方有效的对照。存在其他策略缺测时，另给同一批五方有效的 default 对照。全程最佳固定策略按五方均有效阶段累计达标数选出，保留并列。后台吞吐和 p99 比率取共同达标段的中位数，跳过零分母并注明有效段数。最大退化链接指向双方原始记录。
+- `showcase` 的 `report.html` 总分只用五方共同有效的阶段。按转入 A 或 B 分组，避免用 RPS 推断多维压力。起点未达标且其他策略有达标者，才计救回机会。起点达标且其他合格候选的后台增幅均未超过映射门槛，才考察保持。整段无训练支持不计主动保持。
+- 从新负载共同运行开始，测到首次确认切入达标候选。冷启动不计入变化响应。15 秒是预设展示线，分母包含未抵达机会。成功抵达延迟只统计命中。另看整段达标、30 秒后切换和段内往返。跨段动作不参与行为判断。
+- `phases.csv` 保留每段成绩，`report.json` 保留分母、失败、决策与时钟诊断。存在缺测、响应日志解析失败或典型场景段内无有效决策时，`run` 和 `report` 返回非零，先检查日志。用 `demo --missing` 注入一段缺测时，生成成功后重建会返回 1。三个基础配置生成 CSV、JSON、Markdown，典型场景另生成 HTML。

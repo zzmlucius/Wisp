@@ -152,12 +152,56 @@ class PortableTests(unittest.TestCase):
         text = (self.root / 'report.md').read_text(encoding='utf-8')
         first, best = text.split('## 总体对照')[0].split('### 全程最佳固定策略')
         self.assertIn('### 默认策略', first)
-        self.assertIn(f"对比 `default`：Agent 达标 {data['comparisons']['default']['auto_pass']}/18", first)
+        self.assertIn(f"对比 `default`，Agent 达标 {data['comparisons']['default']['auto_pass']}/18", first)
+        self.assertEqual(data['common_default']['paired'], 17)
+        self.assertEqual(data['common_default']['fixed_pass'], data['common_pass']['default'])
+        self.assertIn(f"对比 `default`，Agent 达标 {data['common_pass']['auto']}/17", first)
         self.assertTrue(data['best_fixed'])
         for mode in data['best_fixed']:
-            self.assertIn(f"对比 `{mode}`：Agent 达标 {data['common_pass']['auto']}/17", best)
+            self.assertIn(f"对比 `{mode}`，Agent 达标 {data['common_pass']['auto']}/17", best)
         for stage in data['by_stage'].values():
             self.assertNotIn('best_comparisons', stage)
+
+    def test_named_workloads_do_not_assume_rps_is_pressure(self):
+        plan.demo(plan.build('full', 1, 618), self.root)
+        config, rows, stats = report.load(self.root)
+        for r in rows:
+            track = 'ABA' if r['block'] == 1 else 'BAB'
+            is_a = track[r['phase'] - 1] == 'A'
+            r.update(scenario=track, front_workers=14 if is_a else 8, back_threads=4 if is_a else 14,
+                     target_rps=650 if is_a or r['block'] == 2 else 300,
+                     passed=is_a or r['mode'] != 'auto', actual_rps=650 if is_a or r['block'] == 2 else 300,
+                     request_p99_us=42000 if not is_a and r['mode'] == 'auto' else 20000)
+        stages = report.summarize_stages('showcase', rows[::-1])
+        self.assertEqual(set(stages), {'start', 'to_A', 'to_B'})
+        self.assertEqual(stages['to_A']['comparisons']['default']['harmed'], 0)
+        self.assertEqual(stages['to_B']['comparisons']['default']['harmed'], 2)
+        worst = report.worst_vs_default(config, rows)
+        summary = dict(**stats, **report.summarize(rows), by_stage=stages, worst_vs_default=worst)
+        text = report.render(dict(config, profile='showcase'), summary)
+        self.assertIn('### 转入 B', text)
+        self.assertIn('轨迹 ABA，第 1 组第 2 段，目标 300 RPS，前台 8 线程，后台 14 线程', text)
+        rows[0]['scenario'] = 'BAB'
+        with self.assertRaisesRegex(ValueError, '负载标记不一致'):
+            report.summarize_stages('showcase', rows)
+
+    def test_undefined_ratios_are_not_reported_as_no_loss(self):
+        plan.demo(plan.build('smoke', 1, 618), self.root)
+        config, rows, stats = report.load(self.root)
+        for r in rows:
+            r.update(passed=True, back_events_s=0, request_p99_us=0)
+
+        def render():
+            return report.render(config, dict(**stats, **report.summarize(rows),
+                                 by_stage=report.summarize_stages('smoke', rows),
+                                 worst_vs_default=report.worst_vs_default(config, rows)))
+
+        text = render()
+        self.assertIn('无有效比率', text)
+        self.assertIn('| 1 | —（0 段） | —（0 段） |', text)
+        for r in rows:
+            r['passed'] = False
+        self.assertIn('四个固定策略均为零达标', render())
 
     def test_worst_front_losses_link_to_both_trials(self):
         plan.demo(plan.build('full', 1, 618), self.root)
@@ -236,6 +280,63 @@ class PortableTests(unittest.TestCase):
         schedule['blocks'][0]['back_threads'] = schedule['blocks'][1]['back_threads']
         with self.assertRaisesRegex(ValueError, '轨迹'):
             report.validate_plan(schedule)
+
+    def test_showcase_reports_cold_steady_and_changing_scenarios_separately(self):
+        run = plan.build('showcase', None, 618, ['8/4/300', '8/14/300'])
+        self.assertEqual(len(run['blocks']), 12)
+        plan.demo(run, self.root)
+        with redirect_stdout(StringIO()):
+            data = report.generate(self.root)
+        self.assertEqual((data['common'], data['planned']), (24, 24))
+        self.assertEqual({k: s['planned'] for k, s in data['by_stage'].items()},
+                         {'start': 12, 'to_A': 6, 'to_B': 6})
+        cases = data['scenarios']
+        self.assertTrue(all('best_fixed' not in s for s in cases.values()))
+        self.assertEqual((cases['A']['held'], cases['A']['hold_cases']), (3, 3))
+        self.assertEqual((cases['B']['switches'], cases['B']['changes']), (3, 0))
+        self.assertEqual((cases['ABA']['within_15s'], cases['ABA']['changes']), (6, 6))
+        self.assertEqual((cases['BAB']['within_15s'], cases['BAB']['changes']), (5, 6))
+        self.assertEqual(cases['BAB']['apply_median_s'], 5)
+        self.assertLess(cases['BAB']['actual_pass'], cases['BAB']['reached'])
+        page = (self.root / 'report.html').read_text()
+        self.assertIn('模拟数据', page)
+        self.assertEqual(page.count('class="phase"'), 24)
+        block = next(b for b in run['blocks'] if b['scenario'] == 'A')
+        log = plan.directory(self.root, block, 'auto') / 'decisions.jsonl'
+        log.write_text(log.read_text().replace('"action": "hold"', '"action": "hold", "estimate_source": "unsupported"'))
+        with redirect_stdout(StringIO()):
+            a = report.generate(self.root)['scenarios']['A']
+        self.assertEqual((a['unsupported'], a['held'], a['hold_cases']), (1, 2, 2))
+        path = plan.directory(self.root, block, 'auto') / 'result.json'
+        trial = plan.read(path)
+        trial['phases'][0]['front_workers'] += 1
+        plan.save(path, trial)
+        with self.assertRaisesRegex(ValueError, '前台线程'):
+            report.load(self.root)
+
+    def test_showcase_missing_action_log_does_not_count_as_holding(self):
+        run = plan.build('showcase', 1, 0)
+        plan.demo(run, self.root)
+        block = next(b for b in run['blocks'] if b['scenario'] == 'A')
+        log = plan.directory(self.root, block, 'auto') / 'decisions.jsonl'
+        log.write_text(log.read_text() * 2)
+        with redirect_stdout(StringIO()):
+            self.assertEqual(main(['report', str(self.root)]), 1)
+        data = plan.read(self.root / 'report.json')
+        self.assertEqual(data['common'], 8)
+        self.assertEqual(data['scenarios']['A']['hold_cases'], 0)
+        self.assertIn('有效决策次数', data['response']['errors'][0]['error'])
+
+    def test_showcase_missing_and_invalid_loads(self):
+        for points in (['1/4/300']*2, ['0/4/300', '8/8/300'], ['14/8/300', '15/8/300']):
+            with self.assertRaises(ValueError):
+                plan.build('showcase', 1, 0, points)
+        run = plan.build('showcase', 1, 0)
+        plan.demo(run, self.root, missing=True)
+        with redirect_stdout(StringIO()):
+            data = report.generate(self.root)
+        self.assertEqual((data['common'], data['planned']), (7, 8))
+        self.assertIn('缺测', (self.root / 'report.html').read_text())
 
     def test_thresholds_are_inclusive(self):
         schedule = plan.build('smoke', 1, 0)

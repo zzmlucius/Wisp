@@ -16,7 +16,9 @@ def number(value):
 
 def validate_plan(plan):
     # The recorded permutation is authoritative across Python versions.
-    expected = sorted(list(phase_settings(track)) for track in trajectories(plan['profile']))
+    if plan['profile'] == 'showcase' and (not plan.get('points') or plan.get('response_version') != 1):
+        raise ValueError('典型场景缺少负载点或闭环时钟版本')
+    expected = list(trajectories(plan['profile'], plan.get('points')))
     size = len(expected)
     if (plan['version'] != 1 or plan['source'] not in LABELS
             or type(plan['rounds']) is not int or plan['rounds'] < 1
@@ -26,9 +28,10 @@ def validate_plan(plan):
         raise ValueError('计划版本、顺序或前台门槛异常')
     for offset in range(0, len(plan['blocks']), size):
         blocks = plan['blocks'][offset:offset + size]
-        if any(('back_threads' in b) != (plan['profile'] == 'return') for b in blocks):
+        if any(('back_threads' in b) != (plan['profile'] in ('return', 'showcase')) for b in blocks):
             raise ValueError('后台线程轨迹与配置不符')
-        if sorted(list(phase_settings(b)) for b in blocks) != expected:
+        actual = [{k: v for k, v in b.items() if k not in ('id', 'repeat', 'order')} for b in blocks]
+        if sorted(map(identity, actual)) != sorted(map(identity, expected)):
             raise ValueError('轮次中有重复或缺失的轨迹')
         for i, block in enumerate(blocks, offset + 1):
             if (block['id'] != i or block['repeat'] != offset // size + 1
@@ -62,8 +65,9 @@ def load(root):
                     raise ValueError(f'{path} 决策或切换次数异常')
                 switches += s
                 decisions += n
-            for i, (rate, threads) in enumerate(phase_settings(block), 1):
+            for i, (rate, threads, workers) in enumerate(phase_settings(block), 1):
                 row = dict(block=block['id'], repeat=block['repeat'], phase=i, mode=mode,
+                           scenario=block.get('scenario'), front_workers=workers or plan.get('front', {}).get('worker_threads'),
                            back_threads=threads if threads is not None else plan.get('back', {}).get('threads'),
                            target_rps=rate, actual_rps=None, request_p99_us=None, back_events_s=None,
                            passed=None, error=problem)
@@ -73,6 +77,8 @@ def load(root):
                         raise ValueError(f'{path} 第 {i} 段顺序或目标 RPS 异常')
                     if threads is not None and p.get('back_threads') != threads:
                         raise ValueError(f'{path} 第 {i} 段后台线程数不符')
+                    if workers is not None and p.get('front_workers') != workers:
+                        raise ValueError(f'{path} 第 {i} 段前台线程数不符')
                     row['error'] = p['error']
                     if not isinstance(row['error'], str):
                         raise ValueError(f'{path} 第 {i} 段 error 应为字符串')
@@ -125,13 +131,21 @@ def summarize(rows, *, overall=True):
         top = max(passes[m] for m in FIXED)
         best = [m for m in FIXED if complete and passes[m] == top]
         result['best_fixed'] = best
+        result['common_default'] = paired([(g['auto'], g['default']) for g in complete])
         result['best_comparisons'] = {m: paired([(g['auto'], g[m]) for g in complete]) for m in best}
     return result
 
 
 def summarize_stages(profile, rows):
     field = 'back_threads' if profile == 'return' else 'target_rps'
-    levels = {(r['block'], r['phase']): r[field] for r in rows}
+    levels = {}
+    for row in rows:
+        key = row['block'], row['phase']
+        # A named workload can change both thread counts and the offered rate.
+        scenario = row.get('scenario')
+        level = scenario[row['phase'] - 1] if scenario else row[field]
+        if levels.setdefault(key, level) != level:
+            raise ValueError(f'第 {key[0]} 组第 {key[1]} 段的负载标记不一致')
     groups = {}
     for row in rows:
         block, phase = row['block'], row['phase']
@@ -139,8 +153,13 @@ def summarize_stages(profile, rows):
             stage = 'start'
         else:
             previous = levels[block, phase - 1]
-            current = row[field]
-            stage = 'up' if current > previous else 'down' if current < previous else 'steady'
+            current = levels[block, phase]
+            if current == previous:
+                stage = 'steady'
+            elif row.get('scenario'):
+                stage = f'to_{current}'
+            else:
+                stage = 'up' if current > previous else 'down'
         groups.setdefault(stage, []).append(row)
     return {key: summarize(group, overall=False) for key, group in groups.items()}
 
@@ -155,6 +174,7 @@ def worst_vs_default(plan, rows):
             return
         folder = f"block-{row['block']:02d}"
         worst[metric] = dict(block=row['block'], phase=row['phase'], target_rps=row['target_rps'],
+                             scenario=row.get('scenario'), front_workers=row.get('front_workers'),
                              back_threads=row.get('back_threads'), loss=loss,
                              auto_path=f'{folder}/auto/result.json', default_path=f'{folder}/default/result.json')
 
@@ -182,6 +202,9 @@ def render(plan, summary):
     def fmt(x, unit='%'):
         return '—' if x is None else f'{x:+.2f}{unit}'
 
+    def ratio(value, count, both):
+        return fmt(value) if count == both else f'{fmt(value)}（{count} 段）'
+
     def comparison_table(stats):
         table = ['| 固定策略 | 可比段 | Agent 达标 | 固定达标 | 达标率差 | 救回 / 损害 | 共同达标 | 后台增幅 | p99 降幅 |',
                  '|---|---:|---:|---:|---:|---:|---:|---:|---:|']
@@ -189,14 +212,15 @@ def render(plan, summary):
             r = stats['comparisons'][mode]
             table.append(f"| {mode} | {r['paired']} | {r['auto_pass']} | {r['fixed_pass']} | "
                          f"{fmt(r['delta_pp'], ' 个百分点')} | {r['rescued']} / {r['harmed']} | "
-                         f"{r['both_pass']} | {fmt(r['back_gain_pct'])} | {fmt(r['p99_drop_pct'])} |")
+                         f"{r['both_pass']} | {ratio(r['back_gain_pct'], r['progress_n'], r['both_pass'])} | "
+                         f"{ratio(r['p99_drop_pct'], r['latency_n'], r['both_pass'])} |")
         return table
 
     def highlight(mode, stats):
         n = stats['paired']
         if not n:
-            return f'- `{mode}`：没有双方均有效的阶段，无法比较。'
-        return (f"- 对比 `{mode}`：Agent 达标 {stats['auto_pass']}/{n}，固定策略达标 {stats['fixed_pass']}/{n}，"
+            return f'- 与 `{mode}` 没有双方均有效的阶段，无法比较。'
+        return (f"- 对比 `{mode}`，Agent 达标 {stats['auto_pass']}/{n}，固定策略达标 {stats['fixed_pass']}/{n}，"
                 f"达标率差 {fmt(stats['delta_pp'], ' 个百分点')}。共同达标 {stats['both_pass']} 段，"
                 f"后台增幅 {fmt(stats['back_gain_pct'])}（{stats['progress_n']} 段），"
                 f"p99 降幅 {fmt(stats['p99_drop_pct'])}（{stats['latency_n']} 段）。")
@@ -209,6 +233,8 @@ def render(plan, summary):
              f"已完成的 Agent 轨迹记录 {summary['decisions']} 次有效决策，切换 {summary['switches']} 次。", '']
     if plan['source'] != 'synthetic':
         lines += [f"内核 `{plan['kernel']}`，{len(plan['cpus'])} 个 CPU，策略来源 `{plan['model']}`。", '']
+    if plan.get('policy_id'):
+        lines += [f"冻结策略 `{plan['policy_id']}`，原始采集间隔 {plan['sample_interval_ms']} ms。", '']
     if plan['profile'] == 'smoke':
         lines += ['短测仅验证执行和分析流程。', '']
     if plan['profile'] == 'return':
@@ -216,10 +242,15 @@ def render(plan, summary):
     if summary['common'] < summary['planned']:
         lines += ['**存在缺测。** 成对比较仅含双方有效的对应阶段，各行分母可能不同。详见 phases.csv。', '']
     lines += ['## 重点对照', '', '### 默认策略（双方有效）', '',
-              highlight('default', summary['comparisons']['default']), '',
-              '### 全程最佳固定策略（五方有效）', '']
+              highlight('default', summary['comparisons']['default']), '']
+    if 0 < summary['common'] < summary['comparisons']['default']['paired']:
+        lines += ['### 默认策略（与最佳固定策略使用同一批五方有效阶段）', '',
+                  highlight('default', summary['common_default']), '']
+    lines += ['### 全程最佳固定策略（五方有效）', '']
     if summary['best_fixed']:
         lines += ['按五方可比阶段的累计达标数选出，保留全部并列策略。', '']
+        if not any(summary['common_pass'][m] for m in FIXED):
+            lines += ['**四个固定策略均为零达标，无法据此区分优劣。**', '']
         lines += [highlight(m, summary['best_comparisons'][m]) for m in summary['best_fixed']]
     else:
         lines += ['没有五方可比的阶段，无法评选最佳固定策略。']
@@ -235,32 +266,43 @@ def render(plan, summary):
     if 'worst_vs_default' in summary:
         lines += ['', '## 相对 default 的退化阶段', '']
         worst = summary['worst_vs_default']
-        if not summary['comparisons']['default']['paired']:
+        base = summary['comparisons']['default']
+        if not base['paired']:
             lines += ['没有双方均有效的阶段，无法定位退化。']
-        elif not summary['comparisons']['default']['fixed_pass']:
+        elif not base['fixed_pass']:
             lines += ['default 在可比段中均未达标，无法按本节条件定位退化。']
+        elif not worst and not (base['progress_n'] or base['latency_n']):
+            lines += ['未发现仅 default 达标的阶段。共同达标阶段无有效比率，无法判断后台和 p99 的相对变化。']
         elif not worst:
-            lines += ['未发现仅 default 达标的阶段。双方共同达标时，可计算的指标未显示后台吞吐下降或 p99 上升。']
+            lines += ['未发现仅 default 达标的阶段。共同达标阶段的可计算比率未显示退化。']
         else:
             lines += ['各指标分别取退化最大的一段，并列时取最早的组和段。链接指向该场原始记录。', '']
-            metrics = [('rps_error_pp', '仅 default 达标：RPS 绝对偏差率增加', ' 个百分点'),
-                       ('p99_rise_ms', '仅 default 达标：p99 超限并增加', ' ms'),
-                       ('back_drop_pct', '共同达标：后台吞吐下降', '%'),
-                       ('p99_rise_pct', '共同达标：p99 上升', '%')]
+            metrics = [('rps_error_pp', '仅 default 达标，RPS 绝对偏差率增加', ' 个百分点'),
+                       ('p99_rise_ms', '仅 default 达标，p99 超限并增加', ' ms'),
+                       ('back_drop_pct', '共同达标，后台吞吐下降', '%'),
+                       ('p99_rise_pct', '共同达标，p99 上升', '%')]
             for metric, title, unit in metrics:
                 if metric not in worst:
                     continue
                 w = worst[metric]
-                threads = f"，后台 {w['back_threads']} 线程" if w['back_threads'] is not None else ''
-                lines.append(f"- {title} {w['loss']:.4g}{unit}：第 {w['block']} 组第 {w['phase']} 段，"
+                scene = f"轨迹 {w['scenario']}，" if w.get('scenario') else ''
+                threads = f"，前台 {w['front_workers']} 线程" if w.get('front_workers') else ''
+                if w['back_threads'] is not None:
+                    threads += f"，后台 {w['back_threads']} 线程"
+                lines.append(f"- {title} {w['loss']:.4g}{unit}。{scene}第 {w['block']} 组第 {w['phase']} 段，"
                              f"目标 {w['target_rps']} RPS{threads}。[auto]({w['auto_path']}) / "
                              f"[default]({w['default_path']})")
     axis = '后台线程数' if plan['profile'] == 'return' else '目标 RPS'
+    stages = summary['by_stage']
+    targets = sorted(k for k in stages if k.startswith('to_'))
+    rule = '按切换后的目标负载分类' if targets else f'按{axis}的变化方向分类'
     lines += ['', '## 分阶段对照', '',
-              f'每组首段为起始，后续按{axis}的变化方向分类。'
+              f'每组首段为起始，后续{rule}。'
               '表内可比段只要求对照双方数据有效。“—”表示无法计算该比率。']
-    for key, title in [('start', '起始'), ('up', '升压'), ('down', '降压'), ('steady', '持平')]:
-        stage = summary['by_stage'].get(key)
+    labels = [('start', '起始'), ('up', '升压'), ('down', '降压'), ('steady', '持平')]
+    labels.extend((k, f'转入 {k[3:]}') for k in targets)
+    for key, title in labels:
+        stage = stages.get(key)
         if stage is None:
             continue
         lines += ['', f"### {title}（计划 {stage['planned']} 段，五方可比 {stage['common']} 段）", '']
@@ -268,6 +310,9 @@ def render(plan, summary):
     if 'response' in summary:
         from .response import render as render_response
         lines += render_response(summary['response'], plan['mapping']['min_gain'])
+    if 'scenarios' in summary:
+        from .showcase import render as render_showcase
+        lines += render_showcase(plan, summary)
     lines += ['', '同一轨迹中的阶段有关联。表中差值只描述本次观测，不能据此判断统计显著性。']
     return '\n'.join(lines) + '\n'
 
@@ -275,16 +320,25 @@ def render(plan, summary):
 def generate(root):
     plan, rows, stats = load(root)
     summary = dict(source=plan['source'], plan_id=identity(plan), **stats, **summarize(rows))
+    if plan.get('policy_id'):
+        summary.update(policy_id=plan['policy_id'], sample_interval_ms=plan['sample_interval_ms'])
     summary['by_stage'] = summarize_stages(plan['profile'], rows)
     summary['worst_vs_default'] = worst_vs_default(plan, rows)
     if plan.get('response_version') == 1:
         from .response import analyze
         summary['response'] = analyze(root, plan, rows)
+    if plan['profile'] == 'showcase':
+        from .showcase import scenarios
+        summary['scenarios'] = scenarios(plan, rows, summary['response'])
     with (root / 'phases.csv').open('w', encoding='utf-8', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=['source', *rows[0]])
         writer.writeheader()
         writer.writerows(dict(source=plan['source'], **r) for r in rows)
     save(root / 'report.json', summary)
     (root / 'report.md').write_text(render(plan, summary), encoding='utf-8')
+    if 'scenarios' in summary:
+        from .dashboard import dashboard
+        (root / 'report.html').write_text(dashboard(plan, rows, summary, LABELS[plan['source']]), encoding='utf-8')
+        print('场景对照', root / 'report.html')
     print('报告', root / 'report.md')
     return summary

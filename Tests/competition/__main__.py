@@ -7,6 +7,12 @@ import sys
 from . import plan, report
 
 
+def report_status(summary):
+    response = summary.get('response', {})
+    return int(summary['common'] < summary['planned'] or bool(response.get('errors'))
+               or bool(response.get('no_decisions')))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Wisp 自动对照实验和离线分析')
     commands = parser.add_subparsers(dest='command', required=True)
@@ -18,6 +24,7 @@ def main(argv=None):
         cmd.add_argument('--profile', choices=plan.PROFILES, default='smoke' if action == 'run' else 'full')
         cmd.add_argument('--rounds', type=int)
         cmd.add_argument('--seed', type=int, default=618)
+        cmd.add_argument('--points', nargs=2, metavar=('A', 'B'), help='showcase 前台/后台/RPS 两个负载点')
         if action != 'plan':
             cmd.add_argument('--output', type=Path, required=True, help='新建结果目录')
         if action == 'demo':
@@ -28,7 +35,7 @@ def main(argv=None):
             policy.add_argument('--model', type=Path, help='受信的全机模型目录')
             policy.add_argument('--mock', action='store_true', help='用脚本建议联调真实 SCX，不加载模型')
             cmd.add_argument('--mapping', type=Path)
-            cmd.add_argument('--sample-interval-ms', type=int, choices=(250, 500, 1000), default=1000,
+            cmd.add_argument('--sample-interval-ms', type=int, choices=(250, 500, 1000),
                              help='冻结的 Agent 原始采样间隔，短于 1 秒时要求压力模型')
             cmd.add_argument('--allow-switch', action='store_true', required=True,
                              help='允许实际切换来宾调度器')
@@ -36,8 +43,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == 'report':
         summary = report.generate(args.directory)
-        return int(summary['common'] < summary['planned'])
-    schedule = plan.build(args.profile, args.rounds, args.seed)
+        return report_status(summary)
+    try:
+        schedule = plan.build(args.profile, args.rounds, args.seed, args.points)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.command == 'plan':
         runs = len(schedule['blocks']) * len(plan.MODES)
         phases = sum(len(b['rates']) for b in schedule['blocks']) * len(plan.MODES)
@@ -60,7 +70,7 @@ def main(argv=None):
     finally:
         if (root / 'plan.json').is_file():
             summary = report.generate(root)
-    return int(summary['common'] < summary['planned'])
+    return report_status(summary)
 
 
 if __name__ == '__main__':
