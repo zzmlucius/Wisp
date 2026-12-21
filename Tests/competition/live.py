@@ -11,6 +11,7 @@ import time
 from types import SimpleNamespace
 
 from Agent import main as agent
+from Agent.Model.policy import load_runtime
 from Agent.Model.Switcher.mapping import MappingConfig
 from Agent.Model.Switcher.online_demo import LAUNCH, stop_child
 from Agent.Model.Switcher.switcher import Switcher
@@ -32,9 +33,25 @@ def default_state(reader):
     return state
 
 
+def workload_config(path, root, setting):
+    rate, threads, workers = setting
+    override = {} if workers is None else dict(front_workers=workers)
+    cfg = configuration.load_config(path, rps=rate, bg_threads=threads, output=root, **override)
+    if (cfg['rps'] != rate or threads is not None and cfg['back']['threads'] != threads
+            or workers is not None and cfg['front']['worker_threads'] != workers):
+        raise ValueError('负载配置未应用计划中的 RPS 或线程数')
+    if workers is not None and (cfg['cpus'] != list(range(14)) or cfg['front']['message_threads'] != 1
+            or not cfg['front']['locking'] or cfg['front']['operations'] != 5
+            or cfg['back']['cpu_max_prime'] != 20000 or cfg['runtime_s'] != 60
+            or cfg['rps_tolerance'] != .02 or cfg['latency_limit_us'] != 30000):
+        raise ValueError('自定义负载点需要 14 vCPU 的 Wisp 配置，60 秒、±2% 和 30 ms')
+    return cfg
+
+
 def measure(folder, cfg, evidence, phase):
     """Keep timing and parsing failures distinct from real SLO violations."""
-    row = dict(phase=phase, target_rps=cfg['rps'], back_threads=cfg['back']['threads'], error='')
+    row = dict(phase=phase, target_rps=cfg['rps'], back_threads=cfg['back']['threads'],
+               front_workers=cfg['front']['worker_threads'], error='')
     try:
         front, _ = results.parse_front(folder / 'front.log',
             folder / 'front-native.json' if cfg['_front']['_native_json'] else None, cfg['runtime_s'])
@@ -158,7 +175,8 @@ def trial(plan, block, mode, root, *args):
     try:
         try:
             run_arm(folder, mode, *args, row, plan.get('sample_interval_ms', 1000))
-            if plan['source'] == 'rehearsal' and mode == 'auto' and not row['switches']:
+            if (plan['source'] == 'rehearsal' and mode == 'auto' and not row['switches']
+                    and block.get('scenario') not in ('A', 'B')):
                 raise RuntimeError('联调期间没有验证到实际切换，请检查 decisions.jsonl')
         finally:
             row['final'] = default_state(Scheduler())
@@ -180,12 +198,7 @@ def run(plan, root, args):
         raise RuntimeError('实测需要 openEuler 24.03 LTS-SP3 和 6.18.66-wisp618')
     default_state(Scheduler())
     settings = {s for block in plan['blocks'] for s in phase_settings(block)}
-    configs = {}
-    for rate, threads in sorted(settings):
-        config = configuration.load_config(args.config, rps=rate, bg_threads=threads, output=root)
-        if config['rps'] != rate or threads is not None and config['back']['threads'] != threads:
-            raise ValueError('负载配置未应用计划中的 RPS 或线程数')
-        configs[rate, threads] = config
+    configs = {key: workload_config(args.config, root, key) for key in sorted(settings)}
     cfg = next(iter(configs.values()))
     if plan['profile'] == 'return' and (cfg['front']['worker_threads'] != 14
             or cfg['front']['message_threads'] != 1 or len(cfg['cpus']) != 14):
@@ -195,14 +208,16 @@ def run(plan, root, args):
     if args.mock:
         from tests.mock_predictor import MockPredictor
         predictor = MockPredictor()
+        policy_id, interval_ms = None, args.sample_interval_ms or 1000
+        mapping = MappingConfig(**read(args.mapping)) if args.mapping else MappingConfig()
         paths = [Path(__file__).resolve().parents[2] / 'tests/mock_predictor.py']
     else:
-        predictor = agent.PolicyPredictor.load(args.model)
-        paths = [args.model / name for name in ('model.joblib', 'model_metadata.json', 'feature_schema.json')]
-    agent.check_model(predictor, args.sample_interval_ms)
+        policy = load_runtime(args.model, args.mapping, args.sample_interval_ms)
+        predictor, mapping, paths = policy.predictor, policy.mapping, policy.files
+        policy_id, interval_ms = policy.policy_id, policy.interval_ms
+    agent.check_model(predictor, interval_ms)
     agent.check_environment(predictor, cfg['cpus'], automatic=True)
     options = agent.collector_options(collector.SOURCE / 'bench/build', [predictor])
-    mapping = MappingConfig(**read(args.mapping)) if args.mapping else MappingConfig()
     paths += [args.config, cfg['front']['program'], cfg['front']['provenance'],
               cfg['back']['program'], options['binary']]
     paths += [spec['command'][0] for spec in scheduler_specs(cfg).values()]
@@ -211,15 +226,17 @@ def run(plan, root, args):
     if 'bpf_object' in options:
         paths.append(options['bpf_object'])
     frozen = {str(Path(p).resolve()): digest(p) for p in paths}
-    back = dict(cfg['back'])
-    if plan['profile'] == 'return':
+    back, front = dict(cfg['back']), dict(cfg['front'])
+    if plan['profile'] in ('return', 'showcase'):
         back['threads'] = None  # The ordered counts are stored on each block.
+    if plan['profile'] == 'showcase':
+        front['worker_threads'] = None
     plan.update(source='rehearsal' if args.mock else 'live', started_at=datetime.now(timezone.utc).isoformat(),
                 kernel=machine['uname'][2], cpus=cfg['cpus'], model=predictor.model_name,
                 runtime_s=cfg['runtime_s'], cooldown_s=cfg['cooldown_s'], mapping=asdict(mapping),
-                sample_interval_ms=args.sample_interval_ms, response_version=1,
+                sample_interval_ms=interval_ms, policy_id=policy_id, response_version=1,
                 latency_limit_us=cfg['latency_limit_us'], rps_tolerance=cfg['rps_tolerance'],
-                front=cfg['front'], back=back, sha256=frozen)
+                front=front, back=back, sha256=frozen)
     root.mkdir(parents=True)
     save(root / 'plan.json', plan)
     save(root / 'config.json', read(args.config))

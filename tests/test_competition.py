@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -24,6 +25,7 @@ def fake_phases(folder, configs, owner, interrupts, rows):
         plan.save(stage / 'execution.json', dict(status='completed', children=dict(front=child, back=child)))
         yield True
         rows.append(dict(phase=i, target_rps=cfg['rps'], actual_rps=cfg['rps'], back_threads=cfg.get('back', {}).get('threads'),
+                         front_workers=cfg.get('front', {}).get('worker_threads'),
                          request_p99_us=20000, back_events_s=1000, error=''))
 
 
@@ -118,7 +120,31 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual((summary['usable'], summary['first_s'], summary['no_advantage']), (6, 12, 4))
         self.assertEqual(summary['errors'], [])
 
-    def mock_cli(self, profile, cpus):
+    def test_snapshot_identity_settings_and_interval_reach_the_competition(self):
+        from Agent.Model.features import observation_contract
+        from Agent.Model.policy import RuntimePolicy
+        predictor = SimpleNamespace(model_name='fixture', schema=dict(
+            task='outcomes', observation=observation_contract(profile='pressure')))
+        policy = RuntimePolicy(predictor, live.MappingConfig(confirmations=3), 250,
+                               self.root / 'snapshot/model', 'snapshot-id')
+        output = self.mock_cli('smoke', 14, policy=policy)
+        saved = plan.read(output / 'plan.json')
+        self.assertEqual(saved['mapping']['confirmations'], 3)
+        self.assertEqual(saved['sample_interval_ms'], 250)
+        self.assertIn(str(self.root / 'snapshot/policy.json'), saved['sha256'])
+        self.assertEqual(plan.read(output / 'report.json')['policy_id'], 'snapshot-id')
+        self.assertIn('snapshot-id', (output / 'report.md').read_text())
+
+    def test_showcase_applies_both_worker_counts_to_every_arm(self):
+        output = self.mock_cli('showcase', 14)
+        schedule, rows, _ = report.load(output)
+        self.assertEqual(len(rows), 120)
+        for b in schedule["blocks"]:
+            for mode in plan.MODES:
+                self.assertEqual([(r["target_rps"], r["back_threads"], r["front_workers"]) for r in rows
+                                  if r["block"] == b["id"] and r["mode"] == mode], list(plan.phase_settings(b)))
+
+    def mock_cli(self, profile, cpus, policy=None):
         config = Path(__file__).resolve().parents[1] / 'docs/openeuler-sp3-wisp618/mixtest.vm.json'
         cfg = plan.read(config)
         cfg['cpus'] = list(range(cpus))
@@ -126,15 +152,25 @@ class AdapterTests(unittest.TestCase):
                        available_cpus=cfg['cpus'], power={})
         output = self.root / profile
 
-        def load_config(path, *, rps, bg_threads, output):
-            return dict(cfg, rps=rps, back=dict(cfg['back'], threads=bg_threads or cfg['back']['threads']))
+        def load_config(path, *, rps, bg_threads, output, front_workers=None):
+            return dict(cfg, rps=rps, back=dict(cfg['back'], threads=bg_threads or cfg['back']['threads']),
+                        front=dict(cfg['front'], worker_threads=front_workers or cfg['front']['worker_threads']))
 
         def monitor(*args, keep_running):
+            if policy:
+                self.assertIs(args[1], policy.predictor)
+                self.assertEqual(args[3].mapping, policy.mapping)
+                self.assertEqual(args[6]['sample_interval_s'], policy.interval_ms/1000)
+            phases = 0
             while keep_running():
-                pass
+                phases += 1
             event = dict(action='switched', current='default', predicted_policy='scx_lavd', after='scx_lavd',
                          evaluated_ns=107*response.NS, confirmed_ns=112*response.NS)
-            (args[2] / 'decisions.jsonl').write_text(json.dumps(event)+'\n')
+            events = [event]
+            for i in range(2, phases + 1):
+                events.append(dict(action='hold', current='scx_lavd', predicted_policy='scx_lavd',
+                                   after='scx_lavd', evaluated_ns=(100*i+7)*response.NS))
+            (args[2] / 'decisions.jsonl').write_text(''.join(json.dumps(e)+'\n' for e in events))
 
         self.monitor.side_effect = monitor
         with ExitStack() as stack:
@@ -150,7 +186,11 @@ class AdapterTests(unittest.TestCase):
             stack.enter_context(patch.object(live.queue, 'DesktopGuard'))
             loader = stack.enter_context(patch.object(live.agent.PolicyPredictor, 'load'))
             stack.enter_context(redirect_stdout(StringIO()))
-            self.assertEqual(main(['run', '--profile', profile, '--config', str(config), '--mock', '--allow-switch',
+            selection = ['--mock']
+            if policy:
+                selection = ['--model', str(policy.directory.parent)]
+                stack.enter_context(patch.object(live, 'load_runtime', return_value=policy))
+            self.assertEqual(main(['run', '--profile', profile, '--config', str(config), *selection, '--allow-switch',
                                    '--output', str(output)]), 0)
             loader.assert_not_called()
         return output

@@ -56,7 +56,7 @@ def protected_paths(cfg, config_path):
     return paths
 
 
-def load_config(path, case="mixed", rps=None, bg_threads=None, output=None, observe_wakeup=False):
+def load_config(path, case="mixed", rps=None, bg_threads=None, output=None, observe_wakeup=False, *, front_workers=None):
     path = Path(path).resolve()
     raw = path.read_bytes()
     cfg = json.loads(raw)
@@ -88,6 +88,8 @@ def load_config(path, case="mixed", rps=None, bg_threads=None, output=None, obse
     if set(front) - set(front_defaults) or set(back) - set(back_defaults):
         raise ConfigError("front/back 包含不支持的参数；不接受任意原生命令")
     front, back = {**front_defaults, **front}, {**back_defaults, **back}
+    if front_workers is not None:
+        front["worker_threads"] = front_workers
     for key in ("message_threads", "worker_threads", "cache_footprint_kb", "operations"):
         positive(front[key], f"front.{key}")
     if type(front["sleep_us"]) is not int or not 0 <= front["sleep_us"] <= 2**31 - 2 or type(front["locking"]) is not bool:

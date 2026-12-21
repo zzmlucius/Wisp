@@ -52,15 +52,31 @@ def phase_response(start, end, switches, fixed, margin):
     if any(a < start <= b or a < end <= b for a, b, _ in switches):
         return dict(status="boundary")
     initial = next((p for _, t, p in reversed(switches) if t < start), "default")
-    inside = [((t-start)/NS, p) for _, t, p in switches if start <= t < end]
+    actions = [dict(begin_s=(a-start)/NS, confirmed_s=(t-start)/NS, target=p)
+               for a, t, p in switches if start <= t < end]
+    inside = [(r["confirmed_s"], r["target"]) for r in actions]
     path = [initial] + [p for _, p in inside]
     returned = next((s for s, p in inside if p == "default"), None)
-    row = dict(status="ok", path=path, first_switch_s=inside[0][0] if inside else None,
+    row = dict(status="ok", path=path, actions=actions, duration_s=(end-start)/NS,
+               first_switch_s=inside[0][0] if inside else None,
                reversals=sum(a == b for a, b in zip(path, path[2:])),
                return_s=returned if initial != "default" else None,
                first_switch_risk=None, return_case="missing")
     if any(fixed[p]["passed"] is None for p in FIXED):
         return row
+    passing = [p for p in FIXED if fixed[p]["passed"]]
+    # Classify opportunities only from independent fixed-arm measurements.
+    # A controller need not change when all arms miss their target.
+    start_eps = fixed[initial]["back_events_s"]
+    row["needs_rescue"] = bool(passing) and initial not in passing
+    row["hold_preferred"] = initial in passing and not any(
+        fixed[p]["back_events_s"] > start_eps * (1 + margin) for p in passing)
+    if row["needs_rescue"]:
+        reached = next((a for a in actions if a["target"] in passing), None)
+        row["first_passing_s"] = reached["confirmed_s"] if reached else None
+        row["first_passing_begin_s"] = reached["begin_s"] if reached else None
+        row["first_passing_apply_s"] = reached["confirmed_s"] - reached["begin_s"] if reached else None
+        row["ends_passing"] = path[-1] in passing
     if inside:
         row["first_switch_risk"] = fixed[initial]["passed"] and not fixed[path[1]]["passed"]
     baseline = fixed["default"]
@@ -92,6 +108,11 @@ def analyze(root, plan, rows):
             events = [json.loads(line) for line in (folder / "decisions.jsonl").read_text().splitlines()]
             if not events:
                 raise ValueError("缺少决策")
+            if block.get("scenario"):
+                valid_count = sum(e["action"] != "discard" and e["predicted_policy"] is not None
+                                  for e in events)
+                if valid_count != trial["decisions"]:
+                    raise ValueError("有效决策次数与原始日志不一致")
             switches = changes(events, trial["switches"])
             periods = boundaries(folder, len(block["rates"]))
         except (OSError, KeyError, TypeError, ValueError) as exc:
@@ -101,22 +122,35 @@ def analyze(root, plan, rows):
             group = groups[block["id"], i]
             row = (phase_response(start, end, switches, group, plan["mapping"]["min_gain"])
                    if group["auto"]["passed"] is not None else dict(status="missing"))
+            if block.get("scenario") and row["status"] == "ok":
+                valid = [e for e in events if start <= e["evaluated_ns"] < end and
+                         e["action"] != "discard" and e.get("predicted_policy") is not None]
+                row["valid_decisions"] = len(valid)
+                row["supported_decisions"] = sum(e.get("estimate_source") != "unsupported" for e in valid)
+                if not valid:
+                    row = dict(status="no_decisions")
             auto = group["auto"]
+            if row.get("needs_rescue"):
+                row["auto_passed"] = auto["passed"]
             if row.get("return_case") in ("only_default", "faster_default"):
                 incumbent = group[row["path"][0]]
                 row["auto_passed"] = auto["passed"]
                 row["back_vs_start_pct"] = (
                     100 * (auto["back_events_s"] / incumbent["back_events_s"] - 1)
                     if auto["passed"] and incumbent["passed"] and incumbent["back_events_s"] > 0 else None)
-            records.append(dict(block=block["id"], phase=i, target_rps=auto.get("target_rps"),
+            records.append(dict(block=block["id"], phase=i, scenario=block.get("scenario"),
+                                front_workers=auto.get("front_workers"), target_rps=auto.get("target_rps"),
                                 back_threads=auto.get("back_threads"), **row))
     usable = [r for r in records if r["status"] == "ok"]
+    no_decisions = sum(r["status"] == "no_decisions" for r in records)
+    boundary = sum(r["status"] == "boundary" for r in records)
     first = [r["first_switch_s"] for r in usable if r["first_switch_s"] is not None]
     risks = [r["first_switch_risk"] for r in usable if r["first_switch_risk"] is not None]
     opportunities = [r for r in usable if r["return_case"] in ("only_default", "faster_default")]
     delays = [r["return_s"] for r in opportunities if r["return_s"] is not None]
     progress = [r["back_vs_start_pct"] for r in opportunities if r["back_vs_start_pct"] is not None]
     return dict(records=records, errors=errors, usable=len(usable), switched=len(first),
+                no_decisions=no_decisions, boundary=boundary,
                 first_s=median(first) if first else None, risk=sum(risks), risk_n=len(risks),
                 reversals=sum(r["reversals"] for r in usable), opportunities=len(opportunities),
                 only_default=sum(r["return_case"] == "only_default" for r in opportunities),
@@ -136,6 +170,8 @@ def render(summary, margin):
     s = summary
     change = "无观测" if not s["back_n"] else f"{s['back_vs_start_pct']:+.2f}%"
     return ["", "## 闭环响应", "",
+            f"日志或时钟异常 {len(s['errors'])} 组，切换跨界 {s['boundary']} 段，"
+            f"段内未观察到有效决策 {s['no_decisions']} 段。这些记录不参与响应统计，整段负载成绩单独保留。",
             f"按共同负载时钟可分析 {s['usable']} 段，段内完成切换 {s['switched']} 段。"
             f"从阶段开始到首次确认的中位数为 {delay(s['first_s'])}，段内连续两次切换回原策略 {s['reversals']} 次。",
             f"起点已在 default 的有 {s['already_default']} 段，未见明确返回优势的有 {s['no_advantage']} 段，"
