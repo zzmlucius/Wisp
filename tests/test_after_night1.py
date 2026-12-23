@@ -9,10 +9,44 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from Tests import after_night1 as runner, night1, review_refine
+from Tests import after_night1 as runner, night1, review_rebase, review_refine
 
 
 class FollowupTests(unittest.TestCase):
+    def test_guest_time_is_not_counted_twice_or_inferred_from_host_activity(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stat = root / 'stat'
+            stat.write_text("cpu0 40 0 10 50 0 0 0 0 30 0\ncpu1 40 0 10 50 0 0 0 0\n")
+            first = runner.host_capacity.sample(root, root)
+            self.assertEqual(first["cpus"]["cpu0"]["total"], 100)
+            stat.write_text("cpu0 110 0 20 70 0 0 0 0 95 0\ncpu1 110 0 20 70 0 0 0 0\n")
+            last = runner.host_capacity.sample(root, root)
+            summary = runner.host_capacity.per_cpu([first, last])
+            self.assertEqual(summary["cpu0"]["guest_pct"], 65)
+            self.assertEqual(summary["cpu0"]["busy_pct"], 80)
+            self.assertIsNone(summary["cpu1"]["guest_pct"])
+            self.assertIsNone(summary["cpu0"]["busy_mhz"])
+            stat.write_text("cpu0 210 0 20 70 0 0 0 0 196 0\n")
+            bad = runner.host_capacity.sample(root, root)  # 101 guest ticks in 100 total
+            row = runner.host_capacity.per_cpu([first, last, bad])["cpu0"]
+            self.assertEqual((row["guest_pct"], row["guest_coverage"]), (65, 50))
+
+    def test_staged_host_monitor_keeps_guest_clock_and_propagates_exit(self):
+        host = runner.host_capacity
+        with TemporaryDirectory() as tmp, patch.object(host, 'host_identity', return_value={}), \
+                patch.object(host, 'sample', return_value=dict(cpus={}, tuned_profile='balanced')), \
+                patch.object(host.subprocess, 'call', return_value=1) as launch:
+            log = Path(tmp) / 'trial.host.jsonl'
+            self.assertEqual(host.monitor(['fake'], log, 'guest-stamp'), 1)
+            launch.assert_called_once_with(['fake'])
+            self.assertEqual(json.loads(log.read_text().splitlines()[0])['clock']['guest_utc'], 'guest-stamp')
+            with redirect_stdout(StringIO()) as out:
+                host.report(log)
+            self.assertIn('balanced', out.getvalue())
+            with self.assertRaises(FileExistsError):
+                host.monitor(['fake'], log)
+
     def test_capacity_checks_both_cpu_efficiency_and_wall_throughput(self):
         baseline = [dict(events_per_cpu_s=2677.5, events_s=21349.7)] * 4
         for speed, eps, ok in [(2676, 21354, True), (910.7, 7260, False),
@@ -65,6 +99,7 @@ class FollowupTests(unittest.TestCase):
         payload = json.dumps(dict(report=report, log='actual sysbench log\n'))
         with TemporaryDirectory() as tmp, redirect_stdout(StringIO()), \
                 patch.object(runner.host_capacity, 'sample', return_value={'cpus': {}, 'monotonic_ns': 42}), \
+                patch.object(runner.host_capacity, 'host_identity', return_value={}), \
                 patch.object(runner.subprocess, 'Popen') as popen:
             process = popen.return_value.__enter__.return_value
             process.stdout = ['terminal banner\n', f'WISP_CAPACITY_BEGIN {name}\n',
@@ -88,6 +123,84 @@ class FollowupTests(unittest.TestCase):
                 patch.object(runner.subprocess, 'call', side_effect=copy), redirect_stdout(StringIO()):
             self.assertEqual(runner.main(['fetch', name]), 0)
             self.assertTrue((Path(tmp) / 'bench/overnight' / name).is_dir())
+
+    def test_calibration_and_showcase_fetch_only_results(self):
+        def copy(argv):
+            self.assertTrue(argv[-2].endswith('/' + name + '/output'))
+            output = Path(argv[-1]) / 'output'
+            output.mkdir()
+            (output / 'status.json').write_text('{}')
+            return 0
+        with TemporaryDirectory() as tmp, patch.object(runner, 'ROOT', Path(tmp)), \
+                patch.object(runner.subprocess, 'call', side_effect=copy), redirect_stdout(StringIO()):
+            for name in ('calibration.Xy123456', 'showcase.Xy123456'):
+                self.assertEqual(runner.main(['fetch', name]), 0)
+                self.assertTrue((Path(tmp) / 'bench/overnight' / name / 'status.json').is_file())
+
+    def test_unattended_fetch_never_prompts_and_manual_recovery_still_can(self):
+        name = 'calibration.Xy123456'
+        with TemporaryDirectory() as tmp, patch.object(runner, 'ROOT', Path(tmp)), \
+                patch.object(runner.subprocess, 'call', return_value=255) as copy, \
+                patch.dict(os.environ, WISP_SSH_CONTROL='/tmp/test/socket'):
+            self.assertEqual(runner.main(['fetch', name]), 255)
+            self.assertIn('-B', copy.call_args.args[0])
+            self.assertIn('ControlPath=/tmp/test/socket', copy.call_args.args[0])
+            self.assertFalse((Path(tmp) / 'bench/overnight' / name).exists())
+            del os.environ['WISP_SSH_CONTROL']
+            self.assertEqual(runner.main(['fetch', name]), 255)
+            self.assertNotIn('-B', copy.call_args.args[0])
+
+    def test_rebase_review_fetches_once_and_accepts_only_finished_rebase_blocks(self):
+        run = 'night1.AbCD0123'
+        with TemporaryDirectory() as tmp, patch.object(review_rebase, "ARCHIVES", Path(tmp)):
+            archive = Path(tmp) / run
+            blocks = [archive / "queues" / f"rebase-block-{i:02}" for i in (1, 2)]
+            state = dict(status="completed", plan=[["rebase", 1], ["rebase", 2]],
+                         finished=["check-block-01", *(b.name for b in blocks)])
+
+            def fetch(argv):
+                self.assertEqual(argv, ["fetch", run])
+                for i, folder in enumerate(blocks, 1):
+                    folder.mkdir(parents=True)
+                    (folder / "group.json").write_text(json.dumps(dict(stage="rebase", block=i)))
+                (archive / "status.json").write_text(json.dumps(state))
+                return 0
+
+            with patch.object(runner, "main", side_effect=fetch) as copy:
+                with self.assertRaisesRegex(ValueError, "目录名"):
+                    review_rebase.select_blocks('../' + run, fetch=True)
+                self.assertEqual(review_rebase.select_blocks(run, fetch=True), blocks)
+                self.assertEqual(review_rebase.select_blocks(run, fetch=True), blocks)
+                copy.assert_called_once()
+            state['finished'].pop()
+            for status in ("completed", "interrupted", "running", "quality_stop"):
+                state["status"] = status
+                (archive / "status.json").write_text(json.dumps(state))
+                if status == "quality_stop":
+                    self.assertEqual(review_rebase.select_blocks(run), blocks[:1])
+                else:
+                    with self.assertRaisesRegex(ValueError, "未完成"):
+                        review_rebase.select_blocks(run)
+            (blocks[0] / "group.json").write_text(json.dumps(dict(stage="holdout", block=1)))
+            with self.assertRaisesRegex(ValueError, "时段与计划"):
+                review_rebase.select_blocks(run)
+
+    def test_boundary_review_requires_consistent_stage_without_remote_discovery(self):
+        run = 'night1.AbCD0123'
+        with TemporaryDirectory() as tmp, patch.object(review_rebase, "ARCHIVES", Path(tmp)):
+            archive = Path(tmp) / run
+            blocks = [archive / "queues" / f"boundary-block-{i:02}" for i in (1, 2)]
+            for i, folder in enumerate(blocks, 1):
+                folder.mkdir(parents=True)
+                (folder / "group.json").write_text(json.dumps(dict(stage="boundary", block=i)))
+            state = dict(status="completed", plan=[["boundary", 1], ["boundary", 2]],
+                         finished=["check-block-01", *(b.name for b in blocks)])
+            (archive / "status.json").write_text(json.dumps(state))
+            self.assertEqual(review_rebase.select_blocks(run), blocks)
+            state["plan"][1][0] = "rebase"
+            (archive / "status.json").write_text(json.dumps(state))
+            with self.assertRaisesRegex(ValueError, "独立容量"):
+                review_rebase.select_blocks(run)
 
     def test_fetch_only_completed_refine_and_reuse_local_results(self):
         state = dict(status='completed', finished=review_refine.BLOCKS,

@@ -29,6 +29,29 @@ class ObservationModel(MockPredictor):
 
 
 class StudyTests(unittest.TestCase):
+    def test_points_match_closed_loop_even_at_equal_rps(self):
+        from Tests.competition.plan import build, phase_settings
+        points = ["8/4/300", "4/14/300"]
+        tracks = {b["scenario"]: list(phase_settings(b)) for b in build("showcase", 1, 618, points)["blocks"]}
+        for b in study.build("full", 618, points)["blocks"]:
+            self.assertEqual(list(phase_settings(b)), tracks[b["scenario"]])
+
+    def test_interval_recommendation_requires_repeatable_gain_and_low_overhead(self):
+        def trial(speed):
+            step = dict(first_valid_s=1., first_full_s=5., first_supported_s=5., first_ready_s=speed,
+                        first_target="scx_rusty")
+            return dict(agent_cpu_pct=.1, collector_cpu_pct=.2, missing_rate=0., unsupported_rate=0.,
+                        change_rate=.01, phases=[step.copy() for _ in range(3)])
+        common = [{1000: trial(7), 500: trial(6), 250: trial(5.5)} for _ in range(4)]
+        self.assertEqual(report.recommend(common[:3], "full")["interval_ms"], 1000)
+        self.assertEqual(report.recommend(common, "smoke")["interval_ms"], 1000)
+        self.assertEqual(report.recommend(common, "full")["interval_ms"], 500)
+        common[0][500]["phases"][1]["first_target"] = "scx_lavd"
+        self.assertEqual(report.recommend(common, "full")["interval_ms"], 250)
+        for group in common:
+            group[250]["collector_cpu_pct"] = 1.
+        self.assertEqual(report.recommend(common, "full")["interval_ms"], 1000)
+
     def test_schedule_balances_both_paths_and_preserves_a_common_model_clock(self):
         plan = study.build("full", 618)
         self.assertEqual(len(plan["blocks"]), 4)

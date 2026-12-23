@@ -44,6 +44,7 @@ class ScoredWindow:
     # The current policy has zero gain. None masks an unsupported candidate.
     actions: dict[PolicyName, float | Outcome | None]
     shared_hold: bool = False
+    history_s: int | None = None
 
     @property
     def source(self):

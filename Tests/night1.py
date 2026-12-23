@@ -11,7 +11,10 @@ import sys
 from . import Finegraintest as fine, stage_report, staged
 
 
-def plan_for(pilot_only, two_blocks):
+def plan_for(pilot_only, two_blocks, rebase=False, boundary=False):
+    if rebase or boundary:
+        stage = 'boundary' if boundary else 'rebase'
+        return [(stage, 1), (stage, 2)]
     if pilot_only:
         return [('pilot', 1)]
     return [(stage, block) for block in range(1, 3 if two_blocks else 2)
@@ -68,7 +71,7 @@ def run(plan, output, config, auth, log, status):
         if stage == 'coarse':
             coarse.append(folder)
         # Compare anchors across blocks as well as within each block.
-        if audit(completed, log, index=len(completed) == len(plan)):
+        if audit(completed, log, index=stage not in staged.INDEPENDENT and len(completed) == len(plan)):
             return 1
     if len(coarse) >= 2:
         return audit(coarse, log)
@@ -80,10 +83,12 @@ def main(argv=None):
     length = parser.add_mutually_exclusive_group()
     length.add_argument('--pilot-only', action='store_true', help='只运行第一段诊断')
     length.add_argument('--two-blocks', action='store_true', help='第一轮后继续反序复测')
+    length.add_argument('--rebase', action='store_true', help='独立双时段验证当前容量，不合并首晚或写训练索引')
+    length.add_argument('--boundary', action='store_true', help='双时段探索较低并发下的前台达标边界')
     parser.add_argument('--preview', action='store_true', help='仅查看顺序和时长')
     parser.add_argument('--output', type=Path, help='新建的独立结果目录')
     args = parser.parse_args(argv)
-    plan = plan_for(args.pilot_only, args.two_blocks)
+    plan = plan_for(args.pilot_only, args.two_blocks, args.rebase, args.boundary)
     preview(plan)
     if args.preview:
         return 0

@@ -43,7 +43,8 @@ def replay_model(meta, events, index, config, *, verify=False):
         if "raw" not in stored:
             raise ValueError("Missing raw outcome predictions")
         actions = {p: Outcome(**o) if o is not None else None for p, o in stored["raw"].items()}
-        window = ScoredWindow(current, stored["window_start_ns"], stored["window_end_ns"], "outcomes", actions)
+        window = ScoredWindow(current, stored["window_start_ns"], stored["window_end_ns"], "outcomes", actions,
+                              history_s=stored.get("history_s"))
         action, reply = gate.evaluate(window, current, since, event["evaluated_ns"], confirmed_ns=confirmed)
         if action == "discard":
             raise ValueError(f'Invalid recorded window at {event["sample_ns"]}')

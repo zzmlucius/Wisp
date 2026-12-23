@@ -66,15 +66,17 @@ class MappingStudy:
     def __call__(self, row, trace, actions):
         for name, cfg in self.settings.items():
             choice = first_action(row.current, trace, actions, cfg)
+            if not actions:
+                choice["reason"] = "missing_window"
             self.runs[name].append(decision(row, row.period, **choice))
         # Reveal matched measurements only after scoring every alternative.
         # These are first-window routes, not necessarily confirmed switches.
         if row.passed and len(row.targets) == len(POLICIES) - 1:
-            gains = action_gains(row.current, actions[0], self.base)
+            gains = action_gains(row.current, actions[0], self.base) if actions else None
             for name, label in row.targets.items():
                 if label.both_pass and label.log_gain is not None and label.log_gain > log1p(.05) + 1e-10:
-                    self.opportunities.setdefault(row.run_id, {})[name] = outcome_route(
-                        actions[0][name], gains[name], self.base)
+                    route = outcome_route(actions[0][name], gains[name], self.base) if actions else "missing_window"
+                    self.opportunities.setdefault(row.run_id, {})[name] = route
 
     def export(self, output, original, rates, round_ids):
         baseline = {r["run_id"]: r for r in original}

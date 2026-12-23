@@ -73,7 +73,9 @@ def phases(folder, configs, owner, interrupts, rows, *, front_environment=None):
         owner.controller.verify(owner.state)
         spec = dict(commands=configuration.commands(cfg, stage), cpus=cfg['cpus'],
                     sample_interval_s=1, expected_scheduler=owner.state)
-        if front_environment:
+        if cfg.get('_request_trace'):
+            spec['front_environment'] = {'WISP_REQUEST_TRACE': str(stage / 'requests.csv')}
+        elif front_environment:
             spec["front_environment"] = front_environment
         launch, evidence = stage / 'launch.json', stage / 'execution.json'
         save(launch, spec)
@@ -119,6 +121,9 @@ def phases(folder, configs, owner, interrupts, rows, *, front_environment=None):
         if record['status'] != 'completed':
             raise RuntimeError(f'负载未正常结束，见 {evidence}')
         row = measure(stage, cfg, record, i)
+        if cfg.get('_request_trace'):
+            from .recovery import evidence
+            row['evidence_sha256'] = evidence(stage)
         rows.append(row)
         save(stage / 'metrics.json', row)
 
@@ -215,6 +220,11 @@ def run(plan, root, args):
         policy = load_runtime(args.model, args.mapping, args.sample_interval_ms)
         predictor, mapping, paths = policy.predictor, policy.mapping, policy.files
         policy_id, interval_ms = policy.policy_id, policy.interval_ms
+        if 'calibration' in plan or 'candidate' in plan:
+            binding = plan.get('calibration') or plan['candidate']
+            if (policy_id != binding['policy_id'] or interval_ms != binding['sample_interval_ms']
+                    or plan['points'] != binding['points']):
+                raise ValueError('标定后策略、采集间隔或负载点发生变化')
     agent.check_model(predictor, interval_ms)
     agent.check_environment(predictor, cfg['cpus'], automatic=True)
     options = agent.collector_options(collector.SOURCE / 'bench/build', [predictor])
@@ -225,6 +235,23 @@ def run(plan, root, args):
         paths.append(args.mapping)
     if 'bpf_object' in options:
         paths.append(options['bpf_object'])
+    root.mkdir(parents=True)
+    if 'candidate' in plan:
+        from .. import transition_probe
+        from . import contract
+        item = plan['candidate']
+        if (args.mock or item != contract.selected(args.candidate)
+                or identity(read(args.config)) != item['config_id']
+                or contract.bind(item, plan['rounds']) != plan):
+            raise ValueError('策略或实测设置与冻结协议不同')
+        save(root / 'protocol.json', item)
+        source = transition_probe.DEFAULT_SOURCE.resolve()
+        binary, probe = transition_probe.build(source, root)
+        for config in configs.values():
+            config['_front']['program'] = str(binary)
+            config['_request_trace'] = True
+        paths += [binary, source, root / 'protocol.json', *item['sources']]
+        plan.update(probe=probe, probe_binary=str(binary))
     frozen = {str(Path(p).resolve()): digest(p) for p in paths}
     back, front = dict(cfg['back']), dict(cfg['front'])
     if plan['profile'] in ('return', 'showcase'):
@@ -237,8 +264,8 @@ def run(plan, root, args):
                 sample_interval_ms=interval_ms, policy_id=policy_id, response_version=1,
                 latency_limit_us=cfg['latency_limit_us'], rps_tolerance=cfg['rps_tolerance'],
                 front=front, back=back, sha256=frozen)
-    root.mkdir(parents=True)
     save(root / 'plan.json', plan)
+    save(root / 'status.json', dict(status='running', policy_id=policy_id, plan_id=identity(plan)))
     save(root / 'config.json', read(args.config))
     save(root / 'machine.json', machine)
     print('实验目录', root, flush=True)
@@ -250,8 +277,12 @@ def run(plan, root, args):
         guard = stack.enter_context(queue.DesktopGuard('Wisp competition', headless=True))
         stack.callback(restore_noninteractive, os.environ.get('WISP_SUDO_NONINTERACTIVE'))
         os.environ['WISP_SUDO_NONINTERACTIVE'] = '1'
-        log = stack.enter_context((root / 'authorization.log').open('x'))
-        auth = stack.enter_context(queue.Authorization(log))
+        auth = getattr(args, 'authorization', None)
+        if auth is None:
+            log = stack.enter_context((root / 'authorization.log').open('x'))
+            auth = stack.enter_context(queue.Authorization(log))
+            if 'candidate' in plan:
+                print('启动认证完成，可以离开。请保持终端、虚拟机和网络连接。', flush=True)
         for block, mode in trials(plan):
             sequence = [configs[key] for key in phase_settings(block)]
             threads = [c['back']['threads'] for c in sequence]

@@ -1,5 +1,7 @@
 """Interchangeable estimators for the same grouped, partially observed outcomes."""
 from collections import Counter, defaultdict
+from dataclasses import asdict
+from math import dist, exp, fsum, isfinite
 from statistics import mean, median
 
 from ..features import POLICIES
@@ -148,7 +150,89 @@ class PressureLookup(SupportedModel):
         return [self.lookup(p, x) for p, x in zip(policies, vectors, strict=True)]
 
 
+class LocalPressure(PressureLookup):
+    """Estimate paired gains from nearby configurations of the current scheduler.
+
+    The support region is a union of balls around measured workloads. The radius
+    uses only training-fold geometry. This rejects holes within a bounding box
+    while tolerating counter jitter just outside a measured min or max.
+    """
+
+    def __init__(self, rows, names, cpu_count):
+        super().__init__(rows, names, cpu_count, neighbors=3)
+        if len(self.columns) != len(names) - len(POLICIES):
+            raise ValueError("Local pressure only supports pressure features")
+        self._fit_radius()
+
+    def _fit_radius(self):
+        self.radius = {}
+        for current, entries in self.history.items():
+            points = sorted({tuple(x) for x, _ in entries})
+            if len(points) > 1:
+                self.radius[current] = median(min(dist(x, y) for y in points if y != x) for x in points)
+            else:
+                self.radius[current] = 0.
+
+    def to_portable(self):
+        """Only empirical prototypes. Never silently omit a fitted correction."""
+        if hasattr(self, "calibration") or hasattr(self, "pressure_tails"):
+            raise ValueError("Portable pressure models do not support additional corrections")
+        return {p: [dict(point=x, actions={q: asdict(o) for q, o in actions.items()})
+                    for x, actions in entries] for p, entries in self.history.items()}
+
+    @classmethod
+    def from_portable(cls, history, names, cpu_count):
+        model = cls([], names, cpu_count)
+        if not isinstance(history, dict) or set(history) != set(POLICIES):
+            raise ValueError("Invalid pressure model roster")
+        for current, entries in history.items():
+            for entry in entries:
+                point = entry["point"]
+                actions = {q: Outcome(**o) for q, o in entry["actions"].items()}
+                if (not isinstance(point, list) or len(point) != len(model.columns)
+                        or any(type(v) not in (float, int) or not isfinite(v) for v in point)
+                        or not actions or not set(actions) <= set(POLICIES) - {current}
+                        or any(o.source != "model" or o.raw_harm is not None for o in actions.values())):
+                    raise ValueError("Invalid pressure model prototype")
+                model.history[current].append((point, actions))
+        if not any(model.history.values()):
+            raise ValueError("Empty pressure model")
+        model._fit_radius()
+        return model
+
+    def distances(self, current, vector):
+        x = [vector[i] / scale for i, scale in self.columns]
+        return [(dist(x, prototype), actions) for prototype, actions in self.history[current]]
+
+    def outside(self, current, vector):
+        if not self.history.get(current):
+            return ["current_policy"]
+        if not any(d <= self.radius[current] for d, _ in self.distances(current, vector)):
+            return ["pressure_distance"]
+        return []
+
+    def lookup(self, current, vector):
+        entries = sorted(self.distances(current, vector), key=lambda x: x[0])
+        # Include every tie at the edge, so config IDs never break a tie.
+        edge = entries[min(self.neighbors, len(entries)) - 1][0]
+        nearby = [(exp(-2 * (d / edge)**2) if edge else 1., actions)
+                  for d, actions in entries if d <= edge]
+        result = dict.fromkeys(p for p in POLICIES if p != current)
+        for target in result:
+            known = [(w, actions[target]) for w, actions in nearby if target in actions]
+            if not known:
+                continue
+            gains = [(w, o.log_gain) for w, o in known if o.log_gain is not None]
+            total = fsum(w for w, _ in known)
+            joint = [fsum(w * getattr(o, field) for w, o in known) / total
+                     for field in ("rescue", "harm", "both_pass")]
+            gain = fsum(w * g for w, g in gains) / fsum(w for w, _ in gains) if gains else None
+            result[target] = Outcome(*joint, len(known), gain, len(gains))
+        return result
+
+
 MODELS = {
+    "local-pressure": LocalPressure,
     "pass-set-forest": PassSetForest,
     "forest-xgboost": ForestXGBoost,
     "outcome-forest": OutcomeForest, "repeat-forest": RepeatForest, "pressure-lookup": PressureLookup,

@@ -1,7 +1,7 @@
 """Fold-local foreground evidence for CPU contention above the observed PSI range."""
 from collections import defaultdict
 from dataclasses import dataclass
-from math import ceil, isfinite
+from math import ceil, isfinite, ulp
 from statistics import mean, median
 
 from ..features import POLICIES
@@ -9,6 +9,11 @@ from ..scoring import Outcome
 
 
 PRESSURE = ("cpu_usage_mean", "runnable_per_cpu", "cpu_psi_some_pct")
+
+
+def cpu_boundary(value):
+    """A time-weighted window of 100% readings can land one float either side."""
+    return 100.0 if abs(value - 100.0) <= ulp(100.0) else value
 
 
 def _action(groups, target):
@@ -76,8 +81,14 @@ class PressureTail:
             return False
         # Neither an isolated utilization spike nor lower-side extrapolation
         # qualifies. Cap overshoot at one observed span, including for runqueue.
-        if not (max(0., self.min_cpu) <= cpu <= 100 and runnable >= max(1., self.min_runnable)
+        cpu = cpu_boundary(cpu)
+        if not (max(0., cpu_boundary(self.min_cpu)) <= cpu <= 100
+                and runnable >= max(1., self.min_runnable)
                 and ranges[2][1] < psi <= 100):
             return False
-        return all(low <= vector[i] <= high + (high - low)
-                   for i, (low, high) in ranges.items())
+        for i, (low, high) in ranges.items():
+            if i == 0:
+                low, high = map(cpu_boundary, (low, high))
+            if not low <= (cpu if i == 0 else vector[i]) <= high + (high - low):
+                return False
+        return True

@@ -1,7 +1,7 @@
 """Portable, self-contained view of the same records as the competition report."""
 from html import escape
 
-from .plan import MODES, SCENARIOS
+from .plan import MODES, scenario_names
 
 NAMES = dict(default="Default", scx_lavd="LAVD", scx_bpfland="Bpfland", scx_rusty="Rusty", auto="Agent")
 COLORS = dict(zip(MODES, ("#54657b", "#5572d2", "#ac7220", "#9955a6", "#008370"), strict=True))
@@ -68,7 +68,36 @@ def render_path(r):
             + " → ".join(notes) + f'　·　共 {times[-1]:.1f}s</div><small>{timing}</small>')
 
 
-def detail(block, i, group, response):
+def window_table(record):
+    if not record:
+        return ""
+    rows = []
+    for mode in MODES:
+        arm = record["arms"].get(mode)
+        if not arm:
+            cells = '<td class="unknown" colspan="12">无可核验窗口</td>'
+        else:
+            columns = []
+            for item in arm["bins"]:
+                color, mark = ("pass", "✓") if item["passed"] else ("miss", "×")
+                title = f"P99 {item['p99_us']} µs · {item['rps']:g} RPS"
+                columns.append(f'<td class="{color}" title="{title}">{mark}</td>')
+            cells = ''.join(columns) + f'<td>{arm["pass_s"]} s{" *" if arm["late_exit"] else ""}</td>'
+        rows.append(f'<tr><td>{NAMES[mode]}</td>{cells}</tr>')
+    timing = [f'{NAMES[a["target"]]}　建议 {a["begin_s"]:.2f} s　发起 {a["request_s"]:.2f} s　'
+              f'首次观测 {a["observed_s"]:.2f} s　稳定确认 {a["confirmed_s"]:.2f} s'
+              for a in record["actions"]]
+    if timing:
+        t = record["after_switch_s"]
+        timing.append('末次动作后连续两窗达标的确认时刻为 ' + (f'{t} s' if t else '未观测到'))
+    head = ''.join(f'<th>{i}</th>' for i in range(5, 56, 5))
+    return ('<p>' + '<br>'.join(timing) + '</p><small>共同运行起每 5 秒一窗，含首窗。'
+            '✓ 达标　× 超限　* 前台退出超时，仅供诊断</small>'
+            f'<div class="scroll"><table><thead><tr><th>窗末秒</th>{head}<th>达标合计</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div>')
+
+
+def detail(block, i, group, response, names, recovery):
     s = block["scenario"]
     auto = group["auto"]
     point = f'{auto["front_workers"]}/{auto["back_threads"]}/{auto["target_rps"]}'
@@ -87,9 +116,9 @@ def detail(block, i, group, response):
                 values.append(f'<td>{value:{fmt}}</td>')
         rows.append(f'<tr><td>{title}</td>{"".join(values)}</tr>')
     headers = "".join(f"<th>{NAMES[m]}</th>" for m in MODES)
-    return f"""<div class="phase" data-kind="{s}"><div class="row"><h3>{SCENARIOS[s]}　·　第 {block['repeat']} 轮　/　第 {i} 段</h3>
+    return f"""<div class="phase" data-kind="{s}"><div class="row"><h3>{names[s]}　·　第 {block['repeat']} 轮　/　第 {i} 段</h3>
     <small>{s[i-1]}　{point}</small></div>{render_path(response)}
-    <div class="scroll"><table><thead><tr><th>本段结果</th>{headers}</tr></thead><tbody>{''.join(rows)}</tbody></table></div></div>"""
+    <div class="scroll"><table><thead><tr><th>本段结果</th>{headers}</tr></thead><tbody>{''.join(rows)}</tbody></table></div>{window_table(recovery)}</div>"""
 
 
 def dashboard(plan, rows, summary, label):
@@ -97,16 +126,19 @@ def dashboard(plan, rows, summary, label):
     groups = {}
     for row in rows:
         groups.setdefault((row["block"],row["phase"]), {})[row["mode"]] = row
-    details = "".join(detail(b,i,groups[b["id"],i],lookup.get((b["id"],i)))
+    names = scenario_names(plan["points"])
+    diagnostic = summary.get("recovery", {})
+    windows = {(r["block"], r["phase"]): r for r in diagnostic.get("records", [])}
+    details = "".join(detail(b,i,groups[b["id"],i],lookup.get((b["id"],i)),names,windows.get((b["id"],i)))
                       for b in plan["blocks"] for i in range(1,len(b["rates"])+1))
-    options = "".join(f'<option value="{key}">{text}</option>' for key,text in SCENARIOS.items())
+    options = "".join(f'<option value="{key}">{text}</option>' for key,text in names.items())
     cards = []
     for key, data in summary["scenarios"].items():
         if len(key) == 1:
             line = f'宜保持时未切换 {ratio(data["held"],data["hold_cases"])}　·　30 秒后切换 {data["after_30s"]} 次'
         else:
             line = f'变化后 15 秒内抵达 {ratio(data["within_15s"],data["changes"])}　·　段内往返 {data["reversals"]} 次'
-        cards.append(f'<article><h2>{SCENARIOS[key]}</h2><p>{line}</p>{bars(data)}'
+        cards.append(f'<article><h2>{names[key]}</h2><p>{line}</p>{bars(data)}'
                      f'<small>五方可比 {data["common"]}/{data["planned"]} 段　·　有时钟记录 {data["observed"]} 段</small></article>')
     top = summary["best_fixed"]
     best = "、".join(NAMES[m] for m in top) or "无可比数据"
@@ -121,12 +153,20 @@ def dashboard(plan, rows, summary, label):
     gain = baseline["back_gain_pct"]
     background = f'{gain:+.1f}%' if gain is not None else "—"
     response = summary["response"]
+    clock = (f"采集间隔 {plan['sample_interval_ms']} ms　·　开发场景闭环验证"
+             if "calibration" in plan or "candidate" in plan else "")
+    if diagnostic:
+        clock += (f"　·　{'一轮核验' if plan['rounds'] == 1 else '三轮对照'}　·　"
+                  f"窗口可比 {diagnostic['common']}/{diagnostic['planned']} 段　·　诊断异常 {len(diagnostic['errors'])} 项")
+        clock += "　·　" + summary["assessment"]
+    points = "　　".join(f"{key}　{escape(value)}" for key, value in zip("ABC", plan["points"]))
     legend = "".join(f'<span><span class="dot" style="background:{COLORS[m]}"></span>{NAMES[m]}</span>' for m in MODES[:-1])
     return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wisp · {escape(label)}</title><style>{STYLE}</style><main><header><mark>{escape(label)}</mark>
-<h1>Wisp　调度策略闭环对照</h1><p>前台线程 / 后台线程 / RPS　　A　{escape(plan['points'][0])}　　B　{escape(plan['points'][1])}</p>
+<h1>Wisp　调度策略闭环对照</h1><p>前台线程 / 后台线程 / RPS　　{points}</p>
 <div class="note">{plan['rounds']} 轮　·　每段 {plan['runtime_s']} 秒　·　请求 p99 ≤ {plan['latency_limit_us']/1000:g} ms　·　RPS ±{plan['rps_tolerance']:.0%}</div>
-<div class="note">策略编号　{escape(plan.get('policy_id') or '未冻结或模拟')}</div></header>
+<div class="note">策略编号　{escape(plan.get('policy_id') or '未冻结或模拟')}</div>
+<div class="note">{escape(clock)}</div></header>
 <div class="grid"><article><h2>各策略前台达标段数</h2>{bars(summary)}<small>五方共同有效 {summary['common']}/{summary['planned']} 段</small></article>
 <article><h2>Agent 达标率差 · 五方共同有效</h2><div class="insight">{gap(baseline)}</div>相对 Default，救回 {baseline['rescued']} 段，损害 {baseline['harmed']} 段
 <div class="insight">{gap(summary['best_comparisons'][top[0]] if top else {})}</div>相对全程最佳固定策略 <b>{best}</b>

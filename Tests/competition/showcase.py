@@ -2,7 +2,7 @@
 import json
 from statistics import median
 
-from .plan import FIXED, MODES, SCENARIOS, phase_settings, save
+from .plan import FIXED, MODES, scenario_names, phase_settings, save
 from .response import NS
 
 
@@ -49,7 +49,7 @@ def scenarios(plan, rows, response):
     from .report import summarize
 
     result = {}
-    for key in SCENARIOS:
+    for key in scenario_names(plan["points"]):
         subset = [r for r in rows if r["scenario"] == key]
         data = summarize(subset, overall=False)
         observed = [r for r in response["records"] if r["scenario"] == key and r["status"] == "ok"]
@@ -78,14 +78,16 @@ def scenarios(plan, rows, response):
 
 
 def render(plan, summary):
+    names = scenario_names(plan["points"])
+    points = "，".join(f"{letter} 为 {point}" for letter, point in zip("ABC", plan["points"]))
     lines = ["", "## 典型场景", "",
-             f'前台线程 / 后台线程 / 目标 RPS。A 为 {plan["points"][0]}，B 为 {plan["points"][1]}。',
+             f'前台线程 / 后台线程 / 目标 RPS。{points}。',
              "五方共同有效的阶段用于成绩比较。缺失时钟和跨界动作不参与行为判断。", "",
              "| 场景 | 五方可比 | default | LAVD | Bpfland | Rusty | Agent | 段内切换 | 30 秒后切换 |",
              "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for key, s in summary["scenarios"].items():
         passes = " | ".join(str(s["common_pass"][m]) for m in MODES)
-        lines.append(f'| {SCENARIOS[key]} | {s["common"]}/{s["planned"]} | {passes} | '
+        lines.append(f'| {names[key]} | {s["common"]}/{s["planned"]} | {passes} | '
                      f'{s["switches"]} | {s["after_30s"]} |')
     lines += ["", "起点达标且没有其他达标策略超过后台增益门槛时，考察是否保持。"
               "起点未达标而有其他固定策略达标时，考察是否切到其中之一。"
@@ -98,7 +100,7 @@ def render(plan, summary):
             f'{s[k]:.2f}' for k in ("decision_median_s", "apply_median_s", "change_median_s"))
         def ratio(n, count):
             return f"{n}/{count}" if count else "—"
-        lines.append(f'| {SCENARIOS[key]} | {ratio(s["held"], s["hold_cases"])} | {ratio(s["reached"], s["need"])} | '
+        lines.append(f'| {names[key]} | {ratio(s["held"], s["hold_cases"])} | {ratio(s["reached"], s["need"])} | '
                      f'{ratio(s["actual_pass"], s["need"])} | {ratio(s["within_15s"], s["changes"])} | {lag} | '
                      f'{s["unsupported"]} |')
     lines += ["", "— 表示没有可观察机会。各列中位数独立计算。整段无训练支持不记作主动保持。"

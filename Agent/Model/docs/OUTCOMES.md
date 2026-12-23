@@ -210,6 +210,8 @@ python3 -m Agent.Model.Switcher.online_demo observe \
 
 ### 从原始采样离线比较模型
 
+若主模型使用了[策略快照](../../../Tests/STAGED.md#保存策略与逐窗评测)，独立 Agent、`online_demo`、比赛对照和离线多模型回放均可将 `--model` 指向快照根目录。线上采集间隔和映射随快照一起加载。离线多模型回放会核对日志中的策略编号，`--mapping` 仅影响对照项。
+
 采集开销实验和正式对照只在来宾运行主模型。取回后可以在 Fedora 用[离线回放](../Switcher/model_replay.py)比较同一策略期间的不同模型，无需重新启动负载。输入为一个完整的固定观察目录或新版自动控制目录，例如 `results/return-baseline/block-01/auto`。保留 `workload-meta.json`、`workload.csv`、`workload-status.jsonl`、`decisions.jsonl` 和 `observation.json` 或 `trajectory.json`。只从可信目录加载训练产物。
 
 ```bash
@@ -249,3 +251,58 @@ python3 -m Agent.Model.Switcher.observe_replay "$folder"
 | 五配置检索，三项压力指标 | 39.16% | 34.79% |
 
 新森林采用三项压力指标时，在配置五折中以 default 起步救回 70 轮、损害 1 轮。以 LAVD 起步救回 7 轮、损害 8 轮。跨时段从 default 起步有 86 轮越界保持。当前数据尚不足以支持用新模型替换成对基线。
+
+## 边界开发集的局部收益预测
+
+12 月 21 日的 Wisp 归档 `night1.wXmuQLQn` 已完成两个时段的独立迁移检查。14 线程纯后台 default 为 12459.8–12484.4 events/s，12 轮都有四方成绩，48 条混合运行均有观察窗。原来的四个首晚快照从 default 起步都为 6/12，原地保持为 8/12。三次可救回时旧主策略都推荐 Rusty，另两次在 `8/8/300` 从达标的 default 切到超限的 Bpfland。改变 EMA 或确认次数没有修复这次排序。
+
+独立检查完成后，这批记录被用于开发拟合。原始文件、首晚模型、独立报告和盲测不改动，不在归档目录生成训练索引。新快照的 metadata 记录已用配置，后续评估必须排除训练配置。以下开发分数不能作为独立测试成绩。
+
+### 方法
+
+- `local-pressure` 复用全机 CPU 利用率、每 CPU 可运行任务数、CPU PSI 及当前策略。负载点、阶段号、RPS 和其他策略的遥测均不进入推理。沿用同一轮 Pair 的救回、损害、共同达标三项联合标签和共同达标时的后台对数收益。动作门槛、EMA、连续确认、驻留和成本计算沿用原映射。
+- 训练折按当前策略分开，每场的有效窗口逐列取中位数。同一配置的重复场次再聚合，避免把重叠窗口或多个时段算成多个独立配置。百分数除以 100 后按欧氏距离寻找最近三个配置，边界同距离时全部保留。权重为 `exp(-2 × (距离 / 第三近距离)²)`，距离全为零时等权。每一方向单独排除缺失标签，后台分母只用有共同达标进度的配置。
+- 到最近原型的距离超过训练折内各不同原型最近邻距离的中位数时保持。只有单一位置时仅接受相同位置。这个范围随当前策略和训练折重新估计。与所有模型一样，映射默认至少需要三个不同配置的支持。
+- 评测先按整场分组，再计算训练原型。验证轨迹按真实时序逐秒滚动，五秒窗口只看当前和过去，首次允许切换后停止。缺窗和越界分别统计，实际分数来自同轮固定策略的整场结果。本实验估计首次动作质量，无法测量真实切换损失。
+- 未启用附加校准或高压外推的局部模型以 JSON 保存。仅导出配置原型和联合标签统计。加载时重建半径，校验每个动作的范围、维度、快照编号与文件摘要。其他模型继续使用原有 joblib 路径和依赖版本检查。
+
+### 从 default 起步的结果
+
+| 同一训练折与映射 | 留一时段 | 留一配置 | 仅用第一时段其他配置预测第二时段 |
+|---|---:|---:|---:|
+| 固定 default | 8/12 | 8/12 | 4/6 |
+| 固定 LAVD | 9/12 | 9/12 | 4/6 |
+| pressure-lookup | 8/12 | 7/12 | 3/6 |
+| outcome-forest | 10/12 | 8/12 | 3/6 |
+| forest-xgboost | 10/12 | 8/12 | 3/6 |
+| joint-lightgbm | 8/12 | 8/12 | 4/6 |
+| pass-set-forest | 8/12 | 7/12 | 3/6 |
+| local-pressure | 11/12 | 11/12 | 5/6 |
+
+按首晚数据单独训练的 local-pressure 迁移到本次归档只有 8/12。应同时考察模型和容量变化。留一配置时新模型救回 3/3、损害 0/8、切换 4 次、整轮越界 4 次，双方达标的 8 轮后台吞吐中位变化为 0%。两时段只有 6 个不同配置，三列有重叠，不能叠加或判断显著性。前向验证只有一次可救回机会。
+
+**返回仍有局限。** 从 LAVD 起步，留一时段可救回 2/2，留一配置为 0/2。剔除 `14/4/650` 后，训练折缺少从 LAVD 起步可救回的任何正例，这两次的 25 个窗口也均在支持范围外。当前保持越界保护。要验证新负载上的返回能力，仍需独立的返回机会。
+
+两个时段中 `14/4/650` 均只有 default 达标，`4/14/300` 均只有 LAVD 与 Bpfland 达标。`8/14/300` 在第二时段四方均失败。留一时段回放与全量开发快照自检都支持前两个点的 default ↔ LAVD 组合，包括从达标者起步时保持。该组合用于[真实切换和间隔标定](../../../Tests/CLOSED_LOOP.md)，另留盲测评价泛化。
+
+### 复现
+
+在 Fedora 仓库根目录用 Bash 执行。已有输出可直接查看，复跑请为模型、参考快照及开发报告选用新目录。已有 `policy-rehearsal/local-pressure` 时可跳过首晚模型训练和冻结。
+
+```bash
+p=Agent/Model/results/.venv/bin/python
+base=Agent/Model/results/night1.Lz0E9F7Q
+dst="$base/policy-rehearsal"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+"$p" -m Agent.Model.outcomes.train --model local-pressure --features pressure \
+  --dataset-dir "$base/dataset" --replay-archive bench/overnight/night1.Lz0E9F7Q/queues \
+  --group-checks block threads --train-windows 3 --output-dir "$base/local-pressure"
+"$p" -m Agent.Model.policy freeze --model "$base/local-pressure" --output "$dst/local-pressure"
+
+study=Agent/Model/results/night1.wXmuQLQn/boundary-portable
+"$p" -m Tests.boundary_study night1.wXmuQLQn --output "$study" \
+  --reference "$dst"/{forest-xgboost,outcome-forest,joint-lightgbm-3,pass-set-forest,local-pressure}
+python3 -S -m Agent.Model.policy verify "$study/policy"
+```
+
+`report.md` 给出各起点成绩和错失机会，`report.json` 包含完整质量检查、参考快照和候选点，`decisions.csv` 标明每个决策的折号和训练折可救回配置数。`policy/` 为全体可比开发配置另行拟合的快照。使用 `--reference` 传入额外历史模型时同时进行该架构的本批重训对照。数据异常或参考配置重叠时拒绝生成快照。

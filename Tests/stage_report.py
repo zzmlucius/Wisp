@@ -31,7 +31,7 @@ def block_rows(folder, plan):
         cfg, _, scores = batch_configuration(batch)
         back = cfg['case'] == 'back'
         if (batch in paths or set(scores) != {(1, p) for p in POLICIES}
-                or cfg['case'] != ('back' if point == staged.ANCHOR else 'mixed')
+                or cfg['case'] != ('back' if point[0] is None else 'mixed')
                 or (None if back else cfg['front']['worker_threads'], cfg['back']['threads'], cfg['rps']) != point
                 or (not back and cfg['front']['locking'] != (plan['stage'] != 'transfer'))):
             raise ValueError(f'{batch}: 批次与计划不符')
@@ -52,16 +52,40 @@ def block_rows(folder, plan):
                        workload_path=str(sample) if (folder.parent / sample).is_file() else '')
 
 
+def control_speed(root, row):
+    if not row['technical_valid'] or not row['back_events_s']:
+        return None
+    att = read_json(root / row['run_id'] / 'attempt.json')
+    child = (att.get('execution') or {}).get('children', {}).get('back') or {}
+    cpu = (child.get('resources') or {}).get('cpu_time_s')
+    events = (att.get('back_native') or {}).get('total_events')
+    return events / cpu if cpu and cpu > 0 and events else None
+
+
+def rebase_controls(root, attempts, block_count):
+    """Compare default to itself, independently of the four-policy median."""
+    controls = []
+    for r in attempts.values():
+        if r['case'] != 'back' or r['scheduler'] != 'default':
+            continue
+        speed = control_speed(root, r)
+        if speed:
+            controls.append(dict(config_id=r['config_id'], run_id=r['run_id'],
+                                 events_per_cpu_s=speed, events_s=float(r['back_events_s'])))
+    stable = (len(controls) == 2 * block_count and len({c['config_id'] for c in controls}) == 1
+              and all(max(c[k] for c in controls) <= 1.10 * min(c[k] for c in controls)
+                      for k in ('events_per_cpu_s', 'events_s')))
+    return dict(controls=controls, stable=stable)
+
+
 def summarize(root, attempts):
     anchors, mixed, missing = defaultdict(list), defaultdict(dict), Counter()
     for row in attempts.values():
         if row['case'] == 'back':
             values = anchors[row['batch_id']]
-            if row['technical_valid']:
-                att = read_json(root / row['run_id'] / 'attempt.json')
-                cpu = att['execution']['children']['back']['resources']['cpu_time_s']
-                if cpu and cpu > 0:
-                    values.append(att['back_native']['total_events'] / cpu)
+            speed = control_speed(root, row)
+            if speed:
+                values.append(speed)
         else:
             key = row['front_workers'], row['back_threads'], int(row['target_rps'])
             mixed[key][row['scheduler']] = row
@@ -137,6 +161,7 @@ def replay(root, groups, model, current):
 def report(folders, write_index=False, models=()):
     root = folders[0].parent
     seen, rows, speeds, blocks = set(), [], [], []
+    independent = {}
     print('策略顺序', *POLICIES, '（+ 达标，- 未达标，? 缺测）')
     good = True
     for folder in folders:
@@ -145,6 +170,8 @@ def report(folders, write_index=False, models=()):
         if folder.parent != root or key in seen:
             raise ValueError('请选择同一目录下不同的阶段和时段，重跑时同一时段只选一次')
         seen.add(key)
+        if key[0] in staged.INDEPENDENT and models:
+            raise ValueError('独立容量验证请用 Tests.policy_report 核验双时段后回放')
         block = list(block_rows(folder, plan))
         _, attempts = read_attempts(root, rows=block)
         rows.extend(block)
@@ -160,9 +187,19 @@ def report(folders, write_index=False, models=()):
             print('  暂停扩测，四方可比率低于 70%，先检查技术失败分布')
         if plan['stage'] == 'coarse':
             blocks.append(complete)
+        if plan['stage'] in staged.INDEPENDENT:
+            independent.update(attempts)
     if not all(speeds) or max(speeds) / min(speeds) > 1.10:
         good = False
         print('暂停扩测，纯后台对照缺失或相差超过 10%，请分时段排查')
+    if any(stage in staged.INDEPENDENT for stage, _ in seen):
+        if write_index or len({stage for stage, _ in seen}) != 1:
+            raise ValueError('独立容量验证不能跨阶段合并或写入训练索引')
+        check = rebase_controls(root, independent, len(seen))
+        print('14 线程 default 纯后台 events/s', [round(c['events_s'], 1) for c in check['controls']])
+        if not check['stable']:
+            good = False
+            print('暂停扩测，default 对照缺失、配置改变或速度相差超过 10%')
     if good and len(blocks) >= 2 and len(blocks) == len(seen):
         focus = select_focus(blocks)
         print('建议细测 --focus ' + ' '.join(focus) if focus else '没有优先细测点')

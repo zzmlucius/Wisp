@@ -1,6 +1,6 @@
 """Shared inference domain for candidate outcome estimators."""
 from ..features import POLICIES
-from .pressure_tail import PRESSURE, PressureTail
+from .pressure_tail import PRESSURE, PressureTail, cpu_boundary
 
 
 class SupportedModel:
@@ -24,8 +24,15 @@ class SupportedModel:
     def outside(self, current, vector):
         if current not in self.ranges:
             return ["current_policy"]
-        return [self.names[i] for i, (low, high) in self.ranges[current].items()
-                if not low <= vector[i] <= high]
+        outside = []
+        for i, (low, high) in self.ranges[current].items():
+            value = vector[i]
+            # Keep historical vectors and model inputs byte-for-byte intact.
+            if self.names[i] == "cpu_usage_mean":
+                low, value, high = map(cpu_boundary, (low, value, high))
+            if not low <= value <= high:
+                outside.append(self.names[i])
+        return outside
 
     def score_many(self, policies, vectors):
         return self.score_with_reference(policies, vectors)[0]

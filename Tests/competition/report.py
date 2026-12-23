@@ -15,6 +15,13 @@ def number(value):
 
 
 def validate_plan(plan):
+    if 'calibration' in plan:
+        binding = plan['calibration']
+        if (plan['profile'] != 'showcase' or plan['source'] != 'live'
+                or not binding['policy_id'] or plan['policy_id'] != binding['policy_id']
+                or plan['sample_interval_ms'] != binding['sample_interval_ms']
+                or plan['points'] != binding['points']):
+            raise ValueError('闭环计划与标定结果不匹配')
     # The recorded permutation is authoritative across Python versions.
     if plan['profile'] == 'showcase' and (not plan.get('points') or plan.get('response_version') != 1):
         raise ValueError('典型场景缺少负载点或闭环时钟版本')
@@ -42,6 +49,9 @@ def validate_plan(plan):
 def load(root):
     plan = read(root / 'plan.json')
     validate_plan(plan)
+    if 'candidate' in plan:
+        from .contract import validate_record
+        validate_record(root, plan)
     key = identity(plan)
     rows, failures = [], []
     switches = decisions = 0
@@ -53,8 +63,19 @@ def load(root):
                 raise ValueError(f'{path} 与计划不匹配')
             completed = trial and trial['status'] == 'completed' and trial['restored'] is True
             problem = ''
+            if completed and mode == 'auto' and ('calibration' in plan or 'candidate' in plan):
+                try:
+                    context = read(path.parent / 'trajectory.json')
+                    meta = read(path.parent / 'workload-meta.json')
+                    if (context['mode'] != 'auto' or context['policy_id'] != plan['policy_id']
+                            or context['mapping'] != plan['mapping']
+                            or meta['interval_ns'] != plan['sample_interval_ms'] * 10**6):
+                        raise ValueError('实测策略、映射或采集间隔与标定计划不匹配')
+                except (OSError, KeyError, TypeError, ValueError) as exc:
+                    completed = False
+                    problem = f'Agent 轨迹核对失败，{exc}'
             if not completed:
-                problem = (trial or {}).get('error') or '结果缺失、未完成或未恢复默认调度器'
+                problem = problem or (trial or {}).get('error') or '结果缺失、未完成或未恢复默认调度器'
                 failures.append(dict(block=block['id'], mode=mode, error=problem))
             else:
                 if len(trial['phases']) != len(block['rates']):
@@ -235,6 +256,18 @@ def render(plan, summary):
         lines += [f"内核 `{plan['kernel']}`，{len(plan['cpus'])} 个 CPU，策略来源 `{plan['model']}`。", '']
     if plan.get('policy_id'):
         lines += [f"冻结策略 `{plan['policy_id']}`，原始采集间隔 {plan['sample_interval_ms']} ms。", '']
+    if 'candidate' in plan:
+        lines += [f"冻结协议 `{summary['protocol_id']}`。使用开发场景，不能替代未见配置盲测。",
+                  summary['assessment'], '',
+                  '每轮在五方共同有效的阶段内比较。全程最佳固定策略按所有轮次选定，平局全部保留。',
+                  '', '| 轮次 | 可比段 | default | LAVD | Bpfland | Rusty | Agent |',
+                  '|---|---:|---:|---:|---:|---:|---:|']
+        for repeat, row in summary['by_repeat'].items():
+            passed = ' | '.join(str(row['common_pass'][m]) for m in MODES)
+            lines.append(f"| {repeat} | {row['common']}/{row['planned']} | {passed} |")
+        lines.append('')
+    if 'calibration' in plan:
+        lines += [f"标定报告 `{plan['calibration']['id']}`。使用开发阶段选定的两个场景点，仅验证闭环行为。", '']
     if plan['profile'] == 'smoke':
         lines += ['短测仅验证执行和分析流程。', '']
     if plan['profile'] == 'return':
@@ -313,6 +346,9 @@ def render(plan, summary):
     if 'scenarios' in summary:
         from .showcase import render as render_showcase
         lines += render_showcase(plan, summary)
+    if 'recovery' in summary:
+        from .recovery import render as render_recovery
+        lines += render_recovery(summary['recovery'])
     lines += ['', '同一轨迹中的阶段有关联。表中差值只描述本次观测，不能据此判断统计显著性。']
     return '\n'.join(lines) + '\n'
 
@@ -322,6 +358,8 @@ def generate(root):
     summary = dict(source=plan['source'], plan_id=identity(plan), **stats, **summarize(rows))
     if plan.get('policy_id'):
         summary.update(policy_id=plan['policy_id'], sample_interval_ms=plan['sample_interval_ms'])
+    if 'calibration' in plan:
+        summary['calibration'] = plan['calibration']
     summary['by_stage'] = summarize_stages(plan['profile'], rows)
     summary['worst_vs_default'] = worst_vs_default(plan, rows)
     if plan.get('response_version') == 1:
@@ -330,6 +368,22 @@ def generate(root):
     if plan['profile'] == 'showcase':
         from .showcase import scenarios
         summary['scenarios'] = scenarios(plan, rows, summary['response'])
+    if 'candidate' in plan:
+        from .recovery import analyze as recovery
+        summary['protocol_id'] = plan['candidate']['id']
+        summary['recovery'] = recovery(root, plan, rows, summary['response'])
+        summary['by_repeat'] = {str(n): summarize([r for r in rows if r['repeat'] == n], overall=False)
+                                for n in range(1, plan['rounds']+1)}
+        if (summary['common'] != summary['planned'] or summary['response']['errors']
+                or summary['response']['no_decisions'] or summary['recovery']['errors']):
+            summary['assessment'] = '证据不完整，结果仅作诊断。'
+        elif plan['rounds'] == 1:
+            summary['assessment'] = '一轮核验完成，仅用于检查行为与测量链路。'
+        else:
+            passed = summary['common_pass']
+            delta = passed['auto'] - max(passed[m] for m in FIXED)
+            summary['assessment'] = (f"三轮整段达标数相对 default 相差 {passed['auto']-passed['default']:+d} 段，"
+                                     f"相对全程最佳固定策略相差 {delta:+d} 段。")
     with (root / 'phases.csv').open('w', encoding='utf-8', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=['source', *rows[0]])
         writer.writeheader()

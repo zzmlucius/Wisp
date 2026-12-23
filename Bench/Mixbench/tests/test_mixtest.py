@@ -573,6 +573,9 @@ class RunTests(Fixture):
         detail=json.loads((self.batch()/'run-001/default/attempt.json').read_text())
         sync=detail['synchronization'];self.assertGreater(sync['process_overlap_ratio'],0.99)
         self.assertEqual(set(detail['execution']['children']),{'front','back'})
+        before, after = (detail['execution'][k] for k in ('cpu_ticks_start', 'cpu_ticks_end'))
+        self.assertGreater(after['total'], before['total'])
+        self.assertGreaterEqual(after['steal'], before['steal'])
         self.assertTrue(all(c['affinity']==sorted(os.sched_getaffinity(0)) and c['nice']==0 for c in detail['execution']['children'].values()))
         attempt = self.batch() / "run-001/default"
         meta = json.loads((attempt / "workload-meta.json").read_text())

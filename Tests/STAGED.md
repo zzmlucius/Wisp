@@ -1,8 +1,10 @@
 # Wisp 分阶段实验
 
+已有开发模型后，按[采集间隔、真实切换代价与五方闭环](CLOSED_LOOP.md)统一负载点、配对方向和计时口径。
+
 目标环境为 **openEuler 24.03 LTS-SP3，6.18.66-wisp618，CPU 0–13**。本轮优先回答三个问题。同一工作量换个时间还会得到同样的排序吗？模型在没见过的并发组合下能否超过固定 LAVD？计入切换期间的损失后，Agent 能否提高前台达标率并保住后台进度？
 
-**先跑 pilot 1，检查结果，再跑 coarse 1。** 约 3 小时 49 分钟就能判断数据质量和粗略的策略分歧。能给一天时建议安排双时段、盲测和动态验证。只有粗测表明局部加密有价值时再细测。
+**12 月 21 日的双时段达标边界测试已完成。该环境下一步运行[双向切换成本和采样标定](CLOSED_LOOP.md#当前环境的下一步)。** 新环境首次建立历史数据时，先跑 pilot 1，检查结果，再跑 coarse 1。约 3 小时 49 分钟就能判断数据质量和粗略的策略分歧。只有粗测表明局部加密有价值时再细测。
 
 ## 首晚一键运行
 
@@ -13,10 +15,12 @@
 | `bash Tests/night1.sh --pilot-only` | 初测 1 | 24 | 75 分钟 |
 | `bash Tests/night1.sh` | 初测 1 → 粗测 1 | 140 | 4 小时 30 分钟 |
 | `bash Tests/night1.sh --two-blocks` | 初测 1 → 粗测 1 → 初测 2 → 粗测 2 | 280 | 8 小时 |
+| `bash Tests/night1.sh --rebase` | [独立容量验证](#独立容量验证)，正序和反序各一轮 | 48 | 2 小时 |
+| `bash Tests/night1.sh --boundary` | [达标边界测试](#达标边界测试)，正序和反序各一轮 | 64 | 1 小时 50 分钟 |
 
 [宿主脚本](night1.sh)将本地测试代码和 VM 配置传入来宾新建的 `/opt/Wisp/bench/overnight/night1.XXXXXXXX/`，复用来宾 `/opt/Wisp` 下的 schbench 构建和原生 Collector。无需提交代码或手动复制脚本。服务以 `wisp` 用户运行，首次启动按提示完成 SSH 和该用户的 sudo 认证。通过短测后，[首晚队列](night1.py)会真实加载、切换和卸载三种 SCX，和默认调度器对照。保持 SSH 及终端打开，宿主接电，不要合盖或手动挂起。
 
-每段结束检查所有已完成时段的对照和缺测。单次 p99 超限会记入成绩，质量检查未通过则停止追加时段。脚本启动和结束时均打印取回结果的 `scp` 命令，同时保存在宿主仓库的 `bench/overnight/night1.*.txt`。来宾的 `output/status.json` 记录总体进度，`output/summary.txt` 记录各段报告，`output/queues/` 保存正式数据，`output/check/` 单独保存预检。完成计划中的最后一段后生成 `output/queues/round-results.csv`。若提前停止，保留已运行的队列和日志。两轮粗测都通过后会给出细测建议，不会自动加测。
+每段结束检查所有已完成时段的对照和缺测。单次 p99 超限会记入成绩，质量检查未通过则停止追加时段。启动时打印手动取回命令，同时保存在宿主仓库的 `bench/overnight/night1.*.txt`。来宾的 `output/status.json` 记录总体进度，`output/summary.txt` 记录各段报告，`output/queues/` 保存正式数据，`output/check/` 单独保存预检。初测、粗测计划结束时生成 `output/queues/round-results.csv`。独立验证和达标边界测试均不生成训练索引。两轮粗测都通过后会给出细测建议，不会自动加测。
 
 ### 取回和复核细测
 
@@ -49,6 +53,59 @@ python3 Tests/after_night1.py refine night1.Lz0E9F7Q --check-capacity --focus 14
 `host.json` 的 `summary` 对比首秒和第 3 秒后的忙核频率及来宾逐秒吞吐。忙核指采样间隔内忙时占比至少 60% 的逻辑 CPU，先对每个时刻的忙核取频率中位数，再对时段取中位数。频率快照和逐秒吞吐仅供排查，预检仍使用完整运行的最终计数。随正式队列执行的 `--check-capacity` 只在来宾留档。旧预检可从 `status` 查到，按目录名取回，例如 `python3 Tests/after_night1.py fetch capacity.7n1c23w9`。旧记录没有同步宿主数据，已有本地目录不会被覆盖。
 
 若预检发现漂移，优先核对宿主供电、电源模式、频率限制、并发负载和 VM 配置。先恢复可比环境或单独建立新基线。去掉第二条的 `--preview` 会先预检，通过后才真实启动两个细测时段并切换调度器。预检失败时不会创建新细测队列。
+
+### 独立容量验证
+
+当宿主使用的核心或容量已经改变，先看[电源和核心记录](../Agent/Model/docs/DRIFT.md#宿主电源模式与实际使用的核心)。要在新环境继续开发，可在 Fedora 终端运行以下命令。它使用新建的目录和当前测试代码，实际切换来宾调度器，无需重跑首晚或反复尝试 8 线程预检。
+
+```bash
+bash Tests/night1.sh --rebase --preview
+bash Tests/night1.sh --rebase
+```
+
+每段预算 42.5 分钟，两段合计 85 分钟，另加启动和短测。先用 14 线程纯后台覆盖全机，再测 `14/14/300`、`14/14/650`、`14/14/1050`、`14/4/650` 四个混合点，最后复测纯后台。第二段反序。650 RPS 同时覆盖轻、重后台，1050 是与首晚重叠的工作量。档位是探索值，未按 8 线程速度等比例外推 14 线程上限。
+
+四方可比率低于 70%、四策略纯后台每 CPU 秒事件数的批中位数相差超过 10%、default 对照缺失、配置不一致或任一速度最大值与最小值之比超过 1.10 都会暂停。每段结束都检查已完成的全部时段。新对照只用于本次开发验证，不合并旧的 8 线程对照，不生成训练索引。两段均通过后再对同配置做策略快照回放。四个点只能帮助定位高压分歧与缺测，不能作为盲测结论。
+
+用脚本输出的目录名替换下面的示例。在宿主本地，所有新版 `night1.sh` 运行都会另存同名 `.host.jsonl`。开头记录来宾和宿主的时钟读数、宿主内核、CPU 分组与 intel-lpmd 包版本。此后约每 5 秒记录 TuneD、供电状态、逐核频率及 CPU 计数。时钟差包含连接延迟，超长挂起或校时后需重新核对。来宾占比统计宿主上所有虚拟机，多台并行时无法单独归因。此文件在来宾结果目录旁，无需额外取回。
+
+```bash
+run=night1.XXXXXXXX
+python3 Tests/after_night1.py fetch "$run"
+python3 Tests/host_capacity.py "bench/overnight/$run.host.jsonl"
+q="bench/overnight/$run/queues"
+python3 -m Tests.stage_report "$q/rebase-block-01" "$q/rebase-block-02"
+```
+
+若首段中止，仅传第一段给 `Tests.stage_report`。对照 `Tests.policy_report` 时同样传入两段目录和可信的 `--policy`、全新 `--output`，省略 `--reference`。该报告的 `attempts.csv` 单列工作负载实际获得的 CPU 核数与来宾 steal 占比。旧 `capacity.*` 可以用 `python3 Tests/host_capacity.py bench/overnight/capacity.ymb6u18o/host.json` 离线复查，未采集的字段保持未知。
+
+已有[四份开发快照](#开发集影子对照)时，在 Fedora 仓库根目录可以一次完成取回、宿主记录检查和回放。把 `night1.XXXXXXXX` 换成本次独立验证的目录名。仅在本地还没有同名归档时，`--fetch` 才通过 SSH 下载。已有归档可省略该参数。
+
+```bash
+Agent/Model/results/.venv/bin/python -m Tests.review_rebase night1.XXXXXXXX --fetch \
+  --snapshots Agent/Model/results/night1.Lz0E9F7Q/policy-rehearsal
+```
+
+脚本不启动负载，不更新模型。默认输出到 `Agent/Model/results/<本次目录名>/rebase/`，复核时另传新的 `--output`。状态为 `quality_stop` 时保留已完成时段的诊断，不做策略比较。宿主统计中的来宾计数覆盖率表示有效 CPU 计数间隔所占的时间比例。计数倒退、缺失或大于该段总增量时，该段不参与来宾占比的分子或分母。
+
+### 达标边界测试
+
+[12 月 21 日的验证](../Agent/Model/docs/DRIFT.md#独立验证的来宾结果)中，14/14 组合降到 300 RPS 时所有策略的 p99 仍超限。保留 schbench locking、sysbench CPU、30 ms、目标 RPS ±2% 和同步预算，改变前后台线程数。仍用 14 线程纯后台做首尾对照。两段各预算 55 分钟，另加启动和短测。
+
+| 前台 / 后台 / RPS | 想验证的问题 |
+|---|---|
+| 4/8/300、4/14/300、8/8/300、8/14/300 | 固定请求速率，分别改变前台并发和后台竞争，寻找 default 失败而 SCX 达标的轮次 |
+| 8/4/300 | 减少后台竞争，检查是否出现至少两种策略达标、可以比较后台收益的轮次 |
+| 14/4/650 | 复测上次仅 default 达标的条件，检查 SCX 起步能否给出正确返回建议 |
+
+在 Fedora 终端运行。第一条仅预览。第二条使用已准备好的[四份可信快照](#开发集影子对照)，启动前验证快照，测试结束或质量中止后取回并复核。SSH 可能在结束时再次要求输入来宾密码。
+
+```bash
+bash Tests/night1.sh --boundary --preview
+bash Tests/night1.sh --boundary --review=Agent/Model/results/night1.Lz0E9F7Q/policy-rehearsal
+```
+
+没有快照时可省略 `--review=...` 单独测试。稍后按[独立容量验证的取回步骤](#独立容量验证)运行同一个 `Tests.review_rebase` 命令，程序按计划自动识别阶段。结果保存在 `Agent/Model/results/<本次目录名>/boundary/`。两段完成、各段四方完整至少 5/6 且独立容量检查通过后才比较模型。不合并 `rebase` 和 `boundary` 的结果。若没有可救回或共同达标的轮次，应报告对应能力未测得。
 
 ### 采样间隔对照
 
@@ -166,7 +223,66 @@ python3 -m Agent.Model.outcomes.train --dataset-dir Agent/Model/results/staged/d
 
 使用已安装[模型依赖](../Agent/Model/docs/JOINT.md)的 Python。生成数据集至少要 5 个不同的混合配置，单独 `pilot` 仅适合诊断。以 `config_id + batch_id + round` 组织同轮监督，先按配置分组再展开有向 Pair。保留不同时间的重复和策略缺测掩码。每段只有一轮，不能仅按 `round=1` 跨批配对。首轮粗测可为联合模型提供动作监督，若尚未产生稳定的成对赢家，`pairs.csv` 只有表头。要重训旧 Pairwise 仍需同点重复获得一致票。旧 `--period-split` 要求配置不跨时段，本设计刻意重复配置，勿套用旧切分。若同一中心附近做了细测，内部评估应整组留出这些近邻。以最终整组盲测为准。
 
-冻结模型文件、配置、阈值、工作量和最终报告指标后才运行 `holdout` 和 `transfer`。两者各自单独报告，不用盲测结果调参。示例用一次冻结的主模型和旧模型作对照，只加载可信的本地目录。
+### 保存策略与逐窗评测
+
+在 Fedora 仓库根目录可用开发归档演练。下例使用[分组对照](../Agent/Model/docs/DRIFT.md#复现分组对照)生成的混合模型。目录名为示例，脚本不会覆盖已有输出。演练不会启动虚拟机、下发策略或访问盲测队列。
+
+```sh
+p=Agent/Model/results/.venv/bin/python
+out=Agent/Model/results/night1.Lz0E9F7Q
+queues=bench/overnight/night1.Lz0E9F7Q/queues
+policy=results/rehearsal-policy
+"$p" -m Agent.Model.policy freeze --model "$out/grouped-frontend/forest-xgboost" \
+  --sample-interval-ms 1000 --output "$policy"
+"$p" -m Agent.Model.policy verify "$policy"
+"$p" -m Tests.policy_report "$queues/coarse-block-01" "$queues/coarse-block-02" \
+  --policy "$policy" --output results/rehearsal-coarse
+```
+
+- [策略快照](../Agent/Model/policy.py)只复制推理所需的模型、元数据与特征契约，并在 `policy.json` 保存完整映射、采集间隔、训练环境和文件校验值。默认采用训练时 `validation.json` 的映射。冻结时可用 `--mapping` 指定另一份 JSON，此时未写的字段采用 `MappingConfig` 默认值。复制整个快照到来宾后重新执行 `verify`，核对两端的 `policy_id`。校验值用于发现文件变化，只能加载可信来源的模型。另行记录代码版本、VM 配置及工作量，策略编号不覆盖这些内容。
+- [逐窗报告](policy_report.py)从原始运行记录重新构造各起点的时间序列，使用同一份 EMA、确认次数、风险和收益门槛及已配置的方向成本。固定策略运行按已经驻留处理，首次确认后取同轮对应策略的整场成绩估算。没有观测窗时保持，技术失败单列。它不能验证真实驻留时间或切换损失。报告注明原始记录和冻结采集间隔，1 秒存档无法验证 250 或 500 ms 采集。
+- `report.md` 主表只计入每个时段都四方可比的配置，保留四个起点。各时段成绩另列。逐次证据见 `attempts.csv`、`decisions.csv`，与每个固定策略的比较见 `report.json` 的 `matched.<起点>.vs_fixed`。其中 `paired_default` 以配置为单位对达标率差做 5,000 次配对重采样，同一配置的重复时段始终一起取样。开发回放排除历史训练归档中的配置。盲测与已知配置重叠时拒绝评分。
+- 对 `next.*` 自动读取同级来源首晚的纯后台对照，也可用 `--reference` 指定首晚 `queues`。比较四次 default 基准与本次首尾的每 CPU 秒事件数、每秒事件数中位数。质量中止、四方可比率过低、容量检查失败或盲测时段不齐时只输出诊断，退出码为 1。不会创建训练索引。
+
+### 开发集影子对照
+
+使用[分组训练](../Agent/Model/docs/DRIFT.md#复现分组对照)和[三窗训练](../Agent/Model/docs/DRIFT.md#复现单窗和三窗对照)生成的本地可信模型。首次准备时执行冻结命令，有现成快照时直接使用。下面的回放读取首晚粗测，也可改为本次独立验证的两个时段。
+
+```bash
+p=Agent/Model/results/.venv/bin/python
+out=Agent/Model/results/night1.Lz0E9F7Q
+snap="$out/policy-rehearsal"
+for model in forest-xgboost outcome-forest pass-set-forest; do
+  "$p" -m Agent.Model.policy freeze --model "$out/grouped-frontend/$model" --output "$snap/$model"
+done
+"$p" -m Agent.Model.policy freeze --model "$out/windows/joint-lightgbm-3" --output "$snap/joint-lightgbm-3"
+
+q=bench/overnight/night1.Lz0E9F7Q/queues
+"$p" -m Tests.policy_report "$q/coarse-block-01" "$q/coarse-block-02" \
+  --policy "$snap/forest-xgboost" --shadow "$snap/outcome-forest" \
+  --shadow "$snap/pass-set-forest" --shadow "$snap/joint-lightgbm-3" \
+  --mapping-study --output "$out/development-comparison"
+```
+
+- 所有策略必须使用同一环境、特征契约与采集间隔。先排除任一模型训练或历史归档里出现的配置，再取各时段均有四方结果的交集。每个模型只对自己的起点轨迹打分一次。无观测窗和完全越界均计为保持。
+- `comparison.csv` 按运行和快照记录首次确认的动作。相对主策略的后台变化只统计双方前台达标且吞吐为正的运行。`report.json` 的 `missed_rescues` 将有其他选择可达标却没救回的轮次分成缺窗、全程越界、有支持但保持和选错候选。四个调度器都不达标时不算漏救。
+- `forecasts.csv` 保存首个有效窗口各方向的预测与实测。`common_front` 与 `common_back` 分别标记可用于共同误差的方向。各模型在自身支持范围的误差见 `available_error`。共同方向误差见 `common_error`。无预测或无标签保留为空，不补零。
+- `--mapping-study` 可单独使用。它复用主策略的整条预测序列，每组参数单独做平滑和连续确认。`mapping_study.csv` 和 `mapping_study.json` 保留每种起点、时段和参数的配对证据。四个起点共用同轮实测，不能当作四轮独立重复。两种选项均禁止用于盲测。
+
+### 冻结后盲测
+
+完成开发标定后再保存正式快照，冻结工作量和报告指标，随后才运行 `holdout` 和 `transfer`。在取回归档后，使用正式快照分别执行以下命令。`$blind` 为本次归档的 `queues` 目录，`$policy` 为正式快照根目录。未运行的阶段跳过。
+
+```sh
+"$p" -m Tests.policy_report "$blind/holdout-block-01" "$blind/holdout-block-02" \
+  --policy "$policy" --output results/holdout-report
+"$p" -m Tests.policy_report "$blind/transfer-block-01" "$blind/transfer-block-02" \
+  --policy "$policy" --output results/transfer-report
+```
+
+### 旧模型首窗对照
+
+旧版首窗报告仍可用于对照。它只检查单个窗口，跳过连续确认和 EMA，不应当作冻结策略的成绩。两类盲测分别报告，不用结果调参。
 
 ```sh
 python3 -m Tests.stage_report "$holdout1" "$holdout2" \
@@ -200,7 +316,7 @@ systemd-run --quiet --wait --pty --collect \
 
 ### 定时切换代价
 
-预览用 `python3 -m Tests.transition_study plan`。在相同的专用来宾、容量和委派条件下，准备好 VM 配置、原版 schbench 及其固定提交的源码、gcc、sysbench 和 SCX。脚本校验源码后在新结果目录编译诊断副本，正式二进制保持原样。以下命令真实切换全机调度器。
+预览用 `python3 -m Tests.transition_study plan`。在相同的专用来宾、容量和委派条件下，准备好 VM 配置、原版 schbench、gcc、sysbench 和 SCX。[Fedora 一键标定](CLOSED_LOOP.md#当前环境的下一步)会携带宿主已校验的 `schbench.c`。下方手动运行方式需在来宾准备固定提交的源码，也可用 `--source` 指定文件。脚本校验源码后在新结果目录编译诊断副本，正式二进制保持原样。以下命令真实切换全机调度器。
 
 ```sh
 cd /opt/Wisp

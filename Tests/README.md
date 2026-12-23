@@ -1,6 +1,8 @@
 # 比赛对照测试
 
-见[协作说明](competition/README.md)。协作者可用自己的 Wisp 虚拟机和 `--mock` 验证自动对照与真实切换。仓库根目录运行 `python3 -m Tests.competition demo --output results/demo` 可检查模拟报告。离线命令无需模型或 openEuler。
+当前 Wisp 环境已完成双时段边界测试。优先从 Fedora [一次完成标定和三轮闭环](CLOSED_LOOP.md#一次完成标定和三轮闭环)，自动取回、复核并打包结果。下方提供手动运行方法。
+
+先看[五方闭环对照](competition/README.md)和[采集与真实切换代价标定](CLOSED_LOOP.md)。在仓库根目录运行 `python3 -m Tests.competition demo --profile showcase --output results/demo`，打开 `results/demo/report.html` 可检查稳态和变化场景。模拟演示无需模型或 openEuler。来宾 `--mock` 会真实切换全机调度器。
 
 比赛环境沿用 [openEuler 24.03 LTS-SP3 与 Wisp 内核](../docs/openeuler-sp3-wisp618/README.md)。确认内核为 `6.18.66-wisp618`，无外部 SCX。来宾需有完整仓库、Mixtest VM 配置、原版 schbench、sysbench、三个 SCX、已构建的 Collector 和受信的全机模型。下例假设模型对应 CPU 0–13，`/opt/Wisp/.venv` 可导入模型依赖和系统的 `gi`，`wisp` 有结果写权限和 sudo 授权。在来宾 root 终端运行，下方命令会切换全机调度器。
 
@@ -19,7 +21,7 @@ systemd-run --quiet --wait --pty --collect \
 
 结束后查看输出目录的 `report.md`。技术缺测时 `run` 和 `report` 返回非零，性能未达标会计入比较。执行中断后先确认内核已恢复默认策略，可用 `python3 -m Tests.competition report results/competition-smoke` 重建已有阶段的报告。
 
-真实对照沿用冻结的采集间隔，默认 `--sample-interval-ms 1000`。只有压力模型可选择 250 或 500，仍按每秒决策。先做[容量预检](STAGED.md#跨时段容量检查)。开发时可用[回切轨迹](STAGED.md#回切开发轨迹)改变后台线程数，另用[连续发压实验](STAGED.md#定时切换代价)标定切换成本。三类报告分开保存。
+正式对照时，将上例的 `--model` 指向已核验的[策略快照根目录](STAGED.md#保存策略与逐窗评测)。不再附加 `--mapping` 或 `--sample-interval-ms`。核对比赛报告与离线报告中的 `policy_id`。普通训练目录仍可用于开发，默认 1000 ms。只有压力模型可选择 250 或 500 ms，仍按每秒决策。先做[容量预检](STAGED.md#跨时段容量检查)。开发时可用[回切轨迹](STAGED.md#回切开发轨迹)改变后台线程数，另用[连续发压实验](STAGED.md#定时切换代价)标定切换成本。三类报告分开保存。
 
 新报告的 `response` 按负载共同运行区间和内核确认时刻重建策略路径。返回机会限定为 SCX 起步，四个固定对照完整，且仅 default 达标或它达标并且后台超过其余达标策略中的最快者，领先幅度须大于 `min_gain`。这是离线诊断条件，Agent 看不到对照结果。返回耗时从本段共同负载开始计算，段末清理不计入。动作跨界、证据缺失和无机会分别列出。缺少时钟时仍可读整段性能表，诊断缺测见 `response.errors` 与 `response.records`。
 

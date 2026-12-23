@@ -103,7 +103,7 @@ def decide_online(folder, predictor, switcher, alive, mode, start, *, shadows=()
         write_json(folder / context, dict(
             mode=mode, start_ns=start, confirmed_ns=switcher.confirmed_ns, current=switcher.policy,
             initial=switcher.gate.initial, kernel=switcher.state, mapping=asdict(switcher.gate.config),
-            environment=getattr(predictor, "environment", None),
+            environment=getattr(predictor, "environment", None), policy_id=getattr(predictor, "policy_id", None),
             models=[dict(name=m.model_name, task=m.schema.get("task")) for m in (predictor, *shadows)]))
         reset_before = False
         for sample in rows(folder, predictor, alive, shadows=shadows):
@@ -158,6 +158,9 @@ def decide_online(folder, predictor, switcher, alive, mode, start, *, shadows=()
                          apply_ms=(finished-after_prediction)/1e6 if action in ("switched", "fallback") else None)
             if action == "switched":
                 event["confirmed_ns"] = switcher.confirmed_ns
+                if isinstance(getattr(switcher, "first_observed_ns", None), int):
+                    event.update(action_started_ns=switcher.action_started_ns,
+                                 first_observed_ns=switcher.first_observed_ns)
             if reset_before:
                 event["reset_before"] = True
                 reset_before = False

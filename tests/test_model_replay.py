@@ -104,3 +104,10 @@ class ReplayTests(unittest.TestCase):
         self.other.environment = dict(cpus=[0], kernel="other")
         with self.assertRaisesRegex(ValueError, "environment"):
             model_replay.compare(self.root, self.primary, [self.other])
+
+    def test_reject_different_policy_despite_matching_model_name(self):
+        self.primary.policy_id = "original"
+        self.record("observe")
+        self.primary.policy_id = "different"
+        with self.assertRaisesRegex(ValueError, "snapshot"):
+            model_replay.compare(self.root, self.primary)

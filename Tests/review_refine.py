@@ -1,6 +1,6 @@
 """Audit completed development blocks, including diagnostics after a quality stop."""
 import argparse
-from collections import Counter, defaultdict
+from collections import defaultdict
 from dataclasses import asdict
 from hashlib import sha256
 from pathlib import Path
@@ -9,15 +9,13 @@ from statistics import median
 import subprocess
 
 from Agent.Model.data.records import write_csv
-from Agent.Model.features import POLICIES, UnusableWindow, observation_contract, read_json, write_json
-from Agent.Model.outcomes.dataset import Example, targets
-from Agent.Model.outcomes.replay import Trace, first_action, first_actions, rolling_windows
-from Agent.Model.outcomes.validation import decision, summary
-from Agent.Model.pairwise.prepare_pairwise import observed_window, read_attempts
-from Agent.Model.pairwise.rules import eligible as has_scores, excess_amounts
-from Agent.Model.predictor import PolicyPredictor
+from Agent.Model.features import POLICIES, observation_contract, read_json, write_json
+from Agent.Model.outcomes.validation import summary
+from Agent.Model.pairwise.prepare_pairwise import read_attempts
+from Agent.Model.predictor import PolicyPredictor, model_filename
 from Agent.Model.Switcher.mapping import MappingConfig
 from . import after_night1, stage_report
+from .stage_evaluation import audit_attempts, inputs, observe_traces, point_name, replay
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,94 +76,11 @@ def read_blocks(root, stage, focus, block_count=2):
     return read_attempts(root, rows=rows)
 
 
-def point_name(row):
-    if row["case"] == "back":
-        return "back"
-    return f'{row["front_workers"]}/{row["back_threads"]}/{int(row["target_rps"])}'
-
-
-def outcome(row):
-    if not row["technical_valid"]:
-        return "technical_error"
-    if not has_scores(row):
-        return "missing_scores"
-    if row["case"] == "back":
-        return "control"
-    rps, latency = excess_amounts(row)
-    if rps and latency:
-        return "rps+p99"
-    return "rps" if rps else "p99" if latency else "pass"
-
-
-def audit_attempts(root, attempts):
-    """Include every planned run, even when no training label or telemetry exists."""
-    records, groups, anchors = [], defaultdict(dict), defaultdict(list)
-    by_policy = defaultdict(Counter)
-    for r in attempts.values():
-        att = read_json(root / r["run_id"] / "attempt.json")
-        child = (att.get("execution") or {}).get("children", {}).get("back") or {}
-        cpu = (child.get("resources") or {}).get("cpu_time_s")
-        events = (att.get("back_native") or {}).get("total_events")
-        speed = events / cpu if cpu and cpu > 0 and events is not None else None
-        timing = (att.get("synchronization") or {}).get("native_duration_checks") or {}
-        front = timing.get("front") or {}
-        result = outcome(r)
-        if r["case"] == "back":
-            anchors[r["batch_id"]].append(speed if has_scores(r) else None)
-        else:
-            groups[r["queue"], point_name(r)][r["scheduler"]] = r["strict_front_met"]
-            by_policy[r["scheduler"]][result] += 1
-        records.append(dict(run_id=r["run_id"], config_id=r["config_id"], block=r["queue"], point=point_name(r),
-                            policy=r["scheduler"], outcome=result, technical_error=r["technical_error"],
-                            error=r["error"], actual_rps=r["actual_rps"], p99_us=r["request_p99_us"],
-                            back_eps=r["back_events_s"], back_cpu_s=cpu, back_events_per_cpu_s=speed,
-                            front_excess_s=front.get("process_excess_s"),
-                            front_limit_s=front.get("max_process_excess_s")))
-    symbols = {None: "?", False: "-", True: "+"}
-    points = defaultdict(dict)
-    for (block, point), group in groups.items():
-        points[block][point] = "".join(symbols[group[p]] for p in POLICIES)
-    blocks = {block: dict(complete=sum("?" not in s for s in signs.values()), total=len(signs),
-                          points=signs) for block, signs in points.items()}
-    speeds = {batch: median(values) if len(values) == len(POLICIES) and all(values) else None
-              for batch, values in anchors.items()}
-    return records, dict(order=POLICIES, blocks=blocks, mixed_by_policy=by_policy, control_cpu_eps=speeds,
-                missing=[dict(point=r["point"], policy=r["policy"], block=r["block"],
-                              reason=r["technical_error"] or r["error"] or r["outcome"])
-                         for r in records if r["outcome"] in ("missing_scores", "technical_error")])
-
-
-def observe_pressure(root, configs, records, schema, *, selected=None):
-    """Keep measured covariates independent of training labels and action scoring."""
-    traces, issues = {}, {}
-    metrics = schema["feature_names"][:-len(POLICIES)]
-    for r in records:
-        uid, cid = r["run_id"], r["config_id"]
-        r.update(dict.fromkeys(metrics))
-        if r["point"] == "back" or (selected is not None and cid not in selected):
-            continue
-        if r["outcome"] in ("technical_error", "missing_scores"):
-            issues[uid] = "missing_outcome"
-            continue
-        try:
-            samples, bounds = observed_window(root / uid, configs[cid], schema)
-            windows = list(rolling_windows(r["policy"], samples, schema, bounds))
-            vectors = [w[0] for w in windows if w is not None]
-            if not vectors:
-                raise UnusableWindow("no usable window")
-            traces[uid] = Trace(bounds[0], windows)
-            for i, name in enumerate(metrics):
-                r[name] = median(v[i] for v in vectors)
-        except (FileNotFoundError, UnusableWindow) as exc:
-            issues[uid] = str(exc)
-    return traces, issues
-
-
 def compare_coarse(reference, records, quality, output, schema):
     """Compare only identical effective configs and schedulers, with repeats kept out of training."""
     configs, older = read_blocks(reference, "coarse", [])
     baseline, previous = audit_attempts(reference, older)
-    observe_pressure(reference, configs, baseline, schema, selected={r["config_id"] for r in records})
+    observe_traces(reference, configs, baseline, schema, selected={r["config_id"] for r in records})
     groups = defaultdict(list)
     for row in baseline:
         groups[row["config_id"], row["policy"]].append(row)
@@ -177,7 +92,8 @@ def compare_coarse(reference, records, quality, output, schema):
         valid = [r for r in history if r["outcome"] not in ("technical_error", "missing_scores")]
         match = {k: row[k] for k in ("block", "point", "policy", "run_id", "outcome")}
         match.update(reference_runs=len(history), reference_valid=len(valid))
-        for field in ("actual_rps", "p99_us", "back_eps", "back_cpu_s", "back_events_per_cpu_s", *schema["metrics"]):
+        for field in ("actual_rps", "p99_us", "back_eps", "back_cpu_s", "back_events_per_cpu_s",
+                      "workload_cpu_cores", "vm_steal_pct", *schema["metrics"]):
             values = [float(r[field]) for r in valid if r[field] is not None]
             match["reference_" + field] = median(values) if values else None
             match[field] = row[field] if row["outcome"] not in ("technical_error", "missing_scores") else None
@@ -216,53 +132,8 @@ def candidates(base):
             reserved.update(meta["training_config_ids"])
             reserved.update(meta.get("archive_config_ids", []))
             models[path.name] = model.model
-            fingerprints[path.name] = sha256((path / "model.joblib").read_bytes()).hexdigest()
+            fingerprints[path.name] = sha256((path / model_filename(meta)).read_bytes()).hexdigest()
     return models, fingerprints, reserved, schema, environment, mapping
-
-
-def inputs(configs, attempts, reserved, environment, traces, *, diagnostic):
-    """Reserve shared evaluation IDs before scoring. Never feed an alternate policy's window."""
-    rounds, anchors = defaultdict(dict), defaultdict(list)
-    for r in attempts.values():
-        cfg = configs[r["config_id"]]
-        if dict(kernel=cfg["kernel"][2], os_release=cfg["os_release"], cpus=cfg["cpus"]) != environment:
-            raise ValueError(f"Environment differs from training: {r['run_id']}")
-        if r["case"] == "back":
-            eps = r["back_events_s"]
-            anchors[r["queue"], r["scheduler"]].append(float(eps) if r["technical_valid"] and eps else None)
-        elif not diagnostic and r["config_id"] not in reserved:
-            rounds[r["batch_id"], r["round"]][r["scheduler"]] = r
-
-    rows, rates = [], {}
-    for group in rounds.values():
-        if set(group) != set(POLICIES):
-            raise ValueError("Incomplete scheduler roster")
-        throughput = {p: r["back_events_s"] for p, r in group.items()}
-        for current, r in group.items():
-            uid, cid = r["run_id"], r["config_id"]
-            if r["strict_front_met"] is None:
-                continue
-            rates[uid] = throughput
-            vector = next(w[0] for w in traces[uid].windows if w is not None) if uid in traces else []
-            rows.append(Example(uid, cid, current, vector, r["strict_front_met"],
-                                targets(r, group), r["queue"]))
-    controls = [dict(block=q, policy=p, back_eps=values,
-                     median_eps=median(values) if len(values) == 2 and all(values) else None)
-                for (q, p), values in sorted(anchors.items())]
-    return rows, rates, controls
-
-
-def replay(model, mapping, rows, traces):
-    valid = [r for r in rows if r.run_id in traces]
-    choices = iter(first_actions(model, valid, traces, mapping)) if valid else iter(())
-    for row in rows:
-        if row.run_id in traces:
-            choice = next(choices)
-        else:
-            # Missing telemetry on a measured run means HOLD, never extra model coverage.
-            choice = first_action(row.current, Trace(0, []), [], mapping)
-            choice["reason"] = "missing_window"
-        yield decision(row, row.period, **choice)
 
 
 def evaluate(root, stage, focus, base, output, *, block_count=2, status="completed", reference=None):
@@ -270,7 +141,7 @@ def evaluate(root, stage, focus, base, output, *, block_count=2, status="complet
     output.mkdir(parents=True, exist_ok=True)
     records, quality = audit_attempts(root, attempts)
     schema = observation_contract(profile="pressure")
-    traces, issues = observe_pressure(root, configs, records, schema)
+    traces, issues = observe_traces(root, configs, records, schema)
     write_csv(output / "attempts.csv", list(records[0]), records)
     comparison = compare_coarse(reference, records, quality, output, schema) if reference else None
     diagnostic = status == "quality_stop" or (comparison is not None and comparison["comparable"] is False)

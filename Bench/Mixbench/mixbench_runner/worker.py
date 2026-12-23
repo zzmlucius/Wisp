@@ -16,6 +16,19 @@ from compilebench_runner.policy import Scheduler
 from compilebench_runner.system import read, temperature, write_json
 
 
+def cpu_ticks(path=Path("/proc/stat")):
+    """Whole-machine accounting for VM diagnostics, outside the Collector schema."""
+    try:
+        with path.open() as stream:
+            label, *fields = stream.readline().split()
+        if label == "cpu" and len(fields) >= 8:
+            ticks = list(map(int, fields[:8]))
+            return dict(total=sum(ticks), steal=ticks[7])
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def subgroup_layout(sides):
     groups, manager, parent = {}, None, None
     info = {"scope": "共同父 cgroup 汇总，不相加两侧内存峰值"}
@@ -120,6 +133,7 @@ def launch(spec, path, interrupts, evidence):
         with interrupts.defer():
             Scheduler().verify(spec["expected_scheduler"])
             evidence["temp_start_c"] = temperature(spec.get("sensor"))
+            evidence["cpu_ticks_start"] = cpu_ticks()
             evidence["released_monotonic_s"] = time.monotonic()
             for child in children.values():
                 os.kill(child["pid"], signal.SIGCONT)
@@ -166,6 +180,7 @@ def launch(spec, path, interrupts, evidence):
                     **{side: group.values() for side, group in groups.items()}})
                 next_sample = time.monotonic() + spec["sample_interval_s"]
             time.sleep(0.01)
+        evidence["cpu_ticks_end"] = cpu_ticks()
         exit_status = 0
     finally:
         # Shared outer session/cgroup cleanup also covers descendants if this worker is killed.

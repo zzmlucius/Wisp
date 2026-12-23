@@ -7,7 +7,7 @@ from ..data.records import read_csv
 from ..features import UnusableWindow, read_json, window_vector
 from ..pairwise.prepare_pairwise import observed_window, relative
 from ..scoring import ScoredWindow
-from ..Switcher.mapping import Gate, NS
+from ..Switcher.mapping import Gate, NS, infer
 
 
 @dataclass(frozen=True)
@@ -136,3 +136,27 @@ def first_action(current, trace, estimates, config, *, outside=None):
     return dict(target=target, reason=reason, first_ready_s=delay, scored_windows=used,
                 estimate_source=source, tail_windows=tail_windows,
                 unsupported_windows=unsupported, outside_counts=json.dumps(metrics, sort_keys=True))
+
+
+def runtime_action(predictor, mapping, current, raw):
+    """Fixed-policy stream, already resident. Stop before any counterfactual observation."""
+    gate = Gate(replace(mapping, residence_s=0), initial=False)
+    result = first_action(current, Trace(0, []), [], mapping)
+    if raw is None:
+        return dict(result, reason="missing_window")
+    ticks, (start, end) = raw
+    for i, sample in enumerate(ticks):
+        now = max([sample.timestamp_monotonic_ns] + [e for _, _, e in sample.windows.values()])
+        if not start < now <= end:
+            gate.reset()
+            continue
+        score = infer(predictor, current, ticks[max(0, i-4):i+1], (start, now))
+        status, reply = gate.evaluate(score, current, start, now)
+        if isinstance(score, ScoredWindow):
+            result["scored_windows"] += 1
+            result["unsupported_windows"] += int(score.source == "unsupported")
+        if status == "ready":
+            result.update(target=reply["predicted_policy"], reason=reply["reason"],
+                          first_ready_s=(now-start)/1e9, estimate_source=score.source)
+            break
+    return result

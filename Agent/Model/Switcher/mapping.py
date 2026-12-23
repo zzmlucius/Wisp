@@ -291,7 +291,7 @@ class Gate:
             self.reset()
             return "discard", dict(predicted_policy=None, reason="stale_or_duplicate_window")
         # A change in the source of evidence must start its own EMA and confirmation.
-        kind = (prediction.kind, prediction.source) if scored else "legacy"
+        kind = (prediction.kind, prediction.source, prediction.history_s) if scored else "legacy"
         if (self.kind != kind or self.last_end is None
                 or not NS // 2 <= end - self.last_end <= MAX_WINDOW_AGE_NS):
             self.reset()
@@ -300,6 +300,8 @@ class Gate:
             filtered = smooth(prediction, self.previous, self.config)
             self.previous = filtered.actions
             reply = select(filtered, self.config)
+            if prediction.history_s is not None:
+                reply["history_s"] = prediction.history_s
             if prediction.kind == "outcomes":
                 reply["estimate_source"] = prediction.source
             if reply["reason"] == "no_training_support" and any(prediction.actions.values()):

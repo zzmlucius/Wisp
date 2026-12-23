@@ -9,6 +9,18 @@ else:
     from features import POLICIES, PolicyName, Sample, UnusableWindow, read_json, validate_schema, window_vector
 
 PREDICTION_API_VERSION = 1
+DUAL_FORMAT = "dual-pressure-json-v1"
+PRESSURE_FORMAT = "local-pressure-json-v1"
+
+
+def model_filename(metadata):
+    encoding = metadata.get("serialization", "joblib")
+    if encoding == "joblib":
+        return "model.joblib"
+    if (metadata.get("task") == "outcomes" and (encoding, metadata.get("model_name")) in
+            ((PRESSURE_FORMAT, "local-pressure"), (DUAL_FORMAT, "dual-pressure"))):
+        return "model.json"
+    raise ValueError("Model serialization does not match the predictor")
 
 
 class Recommendation(TypedDict):
@@ -44,10 +56,29 @@ class PolicyPredictor:
     @classmethod
     def load(cls, directory: Path) -> "PolicyPredictor":
         """Load a trusted local model directory created by this training script."""
+        metadata = read_json(directory / "model_metadata.json")
+        artifact = directory / model_filename(metadata)
+        if metadata.get("serialization") == DUAL_FORMAT:
+            from .outcomes.dual_pressure import DualPressure
+            return DualPressure.from_portable(read_json(artifact), read_json(directory / "feature_schema.json"),
+                                              metadata)
+        if metadata.get("serialization") == PRESSURE_FORMAT:
+            from .outcomes.models import LocalPressure
+            from .scoring import ScoredWindow
+            from .Switcher.mapping import validate
+
+            schema = read_json(directory / "feature_schema.json")
+            model = LocalPressure.from_portable(read_json(artifact), schema["observation"]["feature_names"],
+                                                len(metadata["environment"]["cpus"]))
+            for p, entries in model.history.items():
+                for _, labels in entries:
+                    actions = {q: labels.get(q) for q in POLICIES if q != p}
+                    validate(ScoredWindow(p, 0, 1, "outcomes", actions))
+            return OutcomePredictor(model, schema, metadata["model_name"], metadata)
+
         import joblib
         import sklearn
 
-        metadata = read_json(directory / "model_metadata.json")
         if metadata["scikit_learn_version"] != sklearn.__version__:
             raise ValueError(f"Model requires scikit-learn {metadata['scikit_learn_version']}")
         name = metadata.get("model_name", "decision-tree")
@@ -62,7 +93,7 @@ class PolicyPredictor:
                 raise ValueError("Install Agent/Model/requirements-boost.txt for this artifact") from exc
             if metadata.get("backend_version") != version:
                 raise ValueError(f"Model requires {backend} {metadata.get('backend_version')}")
-        model = joblib.load(directory / "model.joblib")
+        model = joblib.load(artifact)
         schema = read_json(directory / "feature_schema.json")
         task = metadata.get("task", "multiclass")
         if task != schema.get("task", "multiclass"):
@@ -180,6 +211,7 @@ class OutcomePredictor(ActionPredictor):
                                                profile=metadata["features"])):
             raise ValueError("Incompatible outcome model or observation schema")
         self.model, self.schema, self.model_name = model, schema, name
+        self.artifact = model_filename(metadata)
         self.environment = metadata["environment"]
 
     def scores_for_vector(self, current_policy, vector):

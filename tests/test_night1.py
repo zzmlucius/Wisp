@@ -11,7 +11,8 @@ from Tests import night1
 
 class FirstNightTests(unittest.TestCase):
     def test_preview_does_not_authorize_or_run(self):
-        for flags, attempts in (([], 140), (['--pilot-only'], 24), (['--two-blocks'], 280)):
+        for flags, attempts in (([], 140), (['--pilot-only'], 24), (['--two-blocks'], 280),
+                                (['--rebase'], 48), (['--boundary'], 64)):
             with contextlib.redirect_stdout(io.StringIO()) as out, \
                     patch.object(night1.fine.queue, 'Authorization') as auth, \
                     patch.object(night1.fine, 'main') as queue:
@@ -20,7 +21,7 @@ class FirstNightTests(unittest.TestCase):
                 auth.assert_not_called()
                 queue.assert_not_called()
 
-    def simulate(self, *, fault=None, quality=False):
+    def simulate(self, *, fault=None, quality=False, mode='--two-blocks'):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / 'Mixbench').mkdir()
@@ -53,7 +54,7 @@ class FirstNightTests(unittest.TestCase):
                     patch.object(night1.stage_report, 'report', side_effect=report), \
                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 uname.return_value.release = '6.18.66-wisp618'
-                code = night1.main(['--two-blocks', '--output', str(output)])
+                code = night1.main([mode, '--output', str(output)])
                 auth.assert_called_once()
             state = json.loads((output / 'status.json').read_text())
             self.assertEqual((output / 'summary.txt').read_text().count('anchor check'), len(reports))
@@ -78,3 +79,11 @@ class FirstNightTests(unittest.TestCase):
         self.assertEqual((code, state['status']), (2, 'failed'))
         self.assertEqual(calls, ['check', 'pilot-block-01'])
         self.assertEqual(reports, [])
+
+    def test_rebase_never_indexes_or_continues_after_drift(self):
+        for stage in ('rebase', 'boundary'):
+            for stop in (True, False):
+                code, state, calls, reports = self.simulate(mode='--' + stage, quality=stop)
+                self.assertEqual(code, int(stop))
+                self.assertEqual(calls, ['check', stage + '-block-01'] + ([] if stop else [stage + '-block-02']))
+                self.assertFalse(any(index for _, index in reports))

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from ..features import POLICIES, read_json
-from ..predictor import PolicyPredictor
+from ..policy import load_runtime
 from .mapping import Gate, MappingConfig, MAX_WINDOW_AGE_NS, NS, infer
 from .online import observation_schema, rows
 
@@ -91,6 +91,8 @@ def compare(folder, primary, shadows=(), *, overrides=None):
     if len(contexts) != 1:
         raise ValueError("Expected one fixed observation or one automatic trajectory")
     meta = read_json(contexts[0])
+    if meta.get("policy_id") and meta["policy_id"] != getattr(primary, "policy_id", None):
+        raise ValueError("The primary policy snapshot differs from the recorded policy")
     if (meta["mode"] != ("observe" if contexts[0].name == "observation.json" else "auto")
             or meta["models"][0] != dict(name=primary.model_name, task="outcomes")
             or meta["current"] not in POLICIES or type(meta["initial"]) is not bool):
@@ -123,7 +125,7 @@ def compare(folder, primary, shadows=(), *, overrides=None):
         results.append(dict(current=current, confirmed_ns=confirmed, ticks=len(ticks),
                             expired=sum(e["action"] == "expired" for e, _ in ticks),
                             switched=ticks[-1][0]["action"] == "switched", baseline=baseline, comparisons=others))
-    return dict(mode=meta["mode"], ticks=len(events), baseline_mapping=asdict(base),
+    return dict(mode=meta["mode"], policy_id=meta.get("policy_id"), ticks=len(events), baseline_mapping=asdict(base),
                 comparison_mapping=asdict(mapping), segments=results,
                 scope="Recorded policy periods and evaluation clocks only. No simulated trajectory or performance.")
 
@@ -135,8 +137,8 @@ def main(argv=None):
     parser.add_argument("--shadow-model", type=Path, action="append", default=[])
     parser.add_argument("--mapping", type=Path, help="Override selected settings for comparison only")
     args = parser.parse_args(argv)
-    primary = PolicyPredictor.load(args.model)
-    others = [PolicyPredictor.load(path) for path in args.shadow_model]
+    primary = load_runtime(args.model).predictor
+    others = [load_runtime(path).predictor for path in args.shadow_model]
     result = compare(args.folder, primary, others, overrides=read_json(args.mapping) if args.mapping else None)
     result["model_dirs"] = [str(p.resolve()) for p in (args.model, *args.shadow_model)]
     print(json.dumps(result, indent=2, allow_nan=False))

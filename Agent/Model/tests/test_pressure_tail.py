@@ -33,6 +33,20 @@ def build(rows):
 
 
 class PressureTailTests(unittest.TestCase):
+    def test_saturated_cpu_roundoff_only_affects_the_support_check(self):
+        rows = examples()
+        rows[-1].vector[0] = 99.99999999999999
+        model = build(rows)
+        x = [100.00000000000001, *rows[-1].vector[1:]]
+        self.assertEqual(model.outside(DEFAULT, x), [])
+        self.assertEqual(x[0], 100.00000000000001)
+        self.assertEqual(model.ranges[DEFAULT][0][1], 99.99999999999999)
+        self.assertEqual(model.outside(DEFAULT, [100.000001, *x[1:]]), ["cpu_usage_mean"])
+        self.assertEqual(model.outside(DEFAULT, [x[0], 2., 80., *x[3:]]),
+                         ["runnable_per_cpu", "cpu_psi_some_pct"])
+        self.assertEqual(build(examples()).outside(DEFAULT, x), ["cpu_usage_mean"])
+        self.assertEqual(model.outside(DEFAULT, [float("nan"), *x[1:]]), ["cpu_usage_mean"])
+
     def test_absolute_errors_compare_same_pairs_with_equal_configuration_weight(self):
         first = dict(config_id="a", hold_score=.25, hold_passed=False,
                      candidate_score=.75, candidate_passed=True)

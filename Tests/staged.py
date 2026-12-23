@@ -3,8 +3,16 @@ from itertools import product
 import random
 
 
-STAGES = ('pilot', 'coarse', 'refine', 'holdout', 'transfer')
 ANCHOR = (None, 8, None)
+FULL_ANCHOR = (None, 14, None)
+# Independent development check on a changed host. Keep one common RPS for
+# light/heavy background comparison and one overlap with the original sweep.
+REBASE = ((14, 14, 300), (14, 14, 650), (14, 14, 1050), (14, 4, 650))
+# After rebase, 14/14 failed the latency target even at 300 RPS. Vary the
+# competing thread counts at fixed RPS and retain the observed return case.
+BOUNDARY = ((4, 8, 300), (4, 14, 300), (8, 8, 300), (8, 14, 300), (8, 4, 300), (14, 4, 650))
+INDEPENDENT = {'rebase': REBASE, 'boundary': BOUNDARY}
+STAGES = ('pilot', 'coarse', 'refine', 'holdout', 'transfer', *INDEPENDENT)
 PILOT = tuple((14, 4, r) for r in (500, 625, 1500, 1625))
 # Deliberately cover the mixed-workload knee, well below front-only saturation.
 COARSE = {4: (220, 450, 800), 8: (350, 800, 1250), 14: (450, 1050, 1800)}
@@ -23,7 +31,9 @@ def configurations(stage, block, focus=()):
         raise ValueError('无效的阶段或时段编号')
     if stage != 'refine' and focus:
         raise ValueError('--focus 仅用于 --stage refine')
-    if stage == 'pilot':
+    if stage in INDEPENDENT:
+        points = list(INDEPENDENT[stage])
+    elif stage == 'pilot':
         points = list(PILOT)
     elif stage == 'coarse':
         points = list(grid())
@@ -39,7 +49,8 @@ def configurations(stage, block, focus=()):
     random.Random(61800 + (block - 1) // 2).shuffle(points)
     if block % 2 == 0:
         points.reverse()
-    return (ANCHOR, *points, ANCHOR)
+    anchor = FULL_ANCHOR if stage in INDEPENDENT else ANCHOR
+    return (anchor, *points, anchor)
 
 
 def budget_seconds(batches):
@@ -49,7 +60,7 @@ def budget_seconds(batches):
 
 
 def preview(stage, block, points):
-    print(f'{stage} #{block}  {len(points) - 2} 个混合点 + 2 个纯后台对照，'
+    print(f'{stage} #{block}  {len(points) - 2} 个混合点 + 2 个 {points[0][1]} 线程纯后台对照，'
           f'共 {4 * len(points)} 次，预算 {budget_seconds(len(points))/60:g} 分钟')
     if stage == 'transfer':
         print('混合负载关闭 schbench locking')

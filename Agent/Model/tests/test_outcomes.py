@@ -10,7 +10,7 @@ from unittest.mock import patch
 from ..data.records import read_csv, write_csv
 from ..features import POLICIES, Sample, observation_contract, read_json, write_json
 from ..outcomes.dataset import load_examples
-from ..outcomes.models import PressureLookup
+from ..outcomes.models import LocalPressure, PressureLookup
 from ..outcomes.partitions import group_folds
 from ..outcomes.replay import Trace, first_action, first_actions, rolling_windows
 from ..predictor import PolicyPredictor
@@ -77,6 +77,103 @@ class OutcomeTests(unittest.TestCase):
         self.assertEqual(result[LAVD].rescue, .5)
         self.assertIsNone(result[BPF])
         self.assertTrue(all(o is None for o in outside.values()))
+
+    def test_local_pressure_ties_and_repeats_keep_distinct_support(self):
+        obs, _, rows = load_examples(self.dataset, "main")
+        # All six configurations have the same location. Repeating one raw
+        # observation must not break the tie or give it another vote.
+        model = LocalPressure(rows + [rows[0]] * 10, obs["feature_names"], 2)
+        x = rows[0].vector
+        scores = model.score_many([DEFAULT], [x])[0]
+        self.assertEqual(scores[LAVD].support, 6)
+        self.assertEqual(scores[LAVD].rescue, .5)
+        self.assertIsNone(scores[BPF])
+        self.assertIsNone(scores[LAVD].log_gain)
+        self.assertEqual(model.outside(BPF, x), ["current_policy"])
+
+    def test_local_pressure_rejects_holes_and_ignores_missing_gains(self):
+        from dataclasses import replace
+
+        obs, _, rows = load_examples(self.dataset, "main")
+        examples = []
+        for i, cpu in enumerate([20, 21, 22, 80, 81, 82]):
+            y = Outcome(0, 0, 1, 1, .2, 1) if i == 0 else Outcome(0, 1, 0, 1)
+            examples.append(replace(rows[0], config_id=str(i), run_id=str(i), passed=True,
+                                    vector=[cpu, *rows[0].vector[1:]], targets={LAVD: y}))
+        model = LocalPressure(examples, obs["feature_names"], 2)
+        x = examples[0].vector
+        close, gap = model.score_many([DEFAULT, DEFAULT], [[19.9, *x[1:]], [45, *x[1:]]])
+        self.assertTrue(all(v is None for v in gap.values()))
+        self.assertEqual(close[LAVD].support, 3)
+        self.assertGreater(close[LAVD].both_pass, .5)
+        self.assertEqual(close[LAVD].gain_support, 1)
+        self.assertAlmostEqual(close[LAVD].log_gain, .2)
+
+    @unittest.skipUnless(importlib.util.find_spec("sklearn"), "scikit-learn not installed")
+    def test_local_pressure_snapshot_uses_online_pressure_contract(self):
+        from ..outcomes.train import train
+        from ..policy import freeze, load_frozen
+
+        model, policy = self.dataset.parent / "local", self.dataset.parent / "policy"
+        train(self.dataset, model, "local-pressure")
+        freeze(model, policy, interval_ms=500)
+        runtime = load_frozen(policy)
+        self.assertEqual(runtime.interval_ms, 500)
+        self.assertIsInstance(runtime.predictor.model, LocalPressure)
+        self.assertEqual(runtime.predictor.schema["observation"], observation_contract(profile="pressure"))
+        self.assertIn(policy / "model/model.json", runtime.files)
+        self.assertNotIn(policy / "model/model.joblib", runtime.files)
+        before = runtime.predictor.model.to_portable()
+        first = before[DEFAULT][0]
+        first["actions"][LAVD]["rescue"] = 2.
+        write_json(policy / "model/model.json", before)
+        with self.assertRaisesRegex(ValueError, "changed"):
+            load_frozen(policy)
+        with self.assertRaisesRegex(ValueError, "Invalid outcome"):
+            PolicyPredictor.load(policy / "model")
+        first["point"] = []
+        with self.assertRaisesRegex(ValueError, "prototype"):
+            LocalPressure.from_portable(before, runtime.predictor.model.names, 2)
+
+    @unittest.skipUnless(importlib.util.find_spec("sklearn"), "scikit-learn not installed")
+    def test_policy_snapshot_retains_settings_and_checks_files_before_loading(self):
+        from ..outcomes.train import train
+        from ..policy import freeze, load_frozen, load_runtime
+
+        model = self.dataset.parent / "trained"
+        folder = self.dataset.parent / "snapshot"
+        mapping = MappingConfig(confirmations=3, front_margin=.15, switch_costs={
+            "default->scx_lavd": dict(front_loss_s=1., back_loss_s=.5)})
+        train(self.dataset, model, "pressure-lookup", mapping=mapping)
+        key = freeze(model, folder, interval_ms=500)
+        runtime = load_runtime(folder)
+        self.assertEqual((runtime.policy_id, runtime.interval_ms, runtime.mapping), (key, 500, mapping))
+        self.assertEqual(len(runtime.files), 4)
+        self.assertEqual(load_runtime(model).interval_ms, 1000)
+        with self.assertRaisesRegex(ValueError, "already specifies"):
+            load_runtime(folder, interval_ms=1000)
+        with self.assertRaisesRegex(ValueError, "already specifies"):
+            load_runtime(folder, mapping_path=folder / "missing.json")
+        with self.assertRaisesRegex(ValueError, "new directory"):
+            freeze(model, folder)
+        with self.assertRaisesRegex(ValueError, "interval"):
+            freeze(model, folder.parent / "invalid", interval_ms=123)
+        self.assertFalse((folder.parent / "invalid").exists())
+        moved = folder.rename(folder.with_name("copied"))
+        self.assertEqual(load_frozen(moved).policy_id, key)
+        manifest = moved / "policy.json"
+        original = manifest.read_bytes()
+        data = read_json(manifest)
+        data["mapping"]["confirmations"] = 1
+        write_json(manifest, data)
+        with patch.object(PolicyPredictor, "load") as loader:
+            with self.assertRaisesRegex(ValueError, "changed"):
+                load_frozen(moved)
+            manifest.write_bytes(original)
+            (moved / "model/model.joblib").write_bytes(b"partial")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                load_frozen(moved)
+            loader.assert_not_called()
 
     def test_repeat_forest_only_pools_comparable_runs_in_the_same_branch(self):
         from dataclasses import replace

@@ -8,22 +8,12 @@ import subprocess
 import tempfile
 import time
 
-from Agent.Model.features import CGROUP_METRICS, read_json, write_json
+from Agent.Model.features import read_json, write_json
+from Agent.Model.policy import check_model, load_runtime
 from Agent.Model.predictor import PolicyPredictor
-from Agent.Model.sampling import INTERVALS_MS, check_interval
+from Agent.Model.sampling import INTERVALS_MS
 from Agent.Model.Switcher.mapping import MappingConfig
 from Agent.Model.Switcher.online import check_environment, decide_online, fixed_observer, observation_schema
-
-
-def check_model(predictor, sample_interval_ms=1000):
-    obs = observation_schema(predictor)
-    missing = CGROUP_METRICS.intersection(obs['metrics'])
-    if missing:
-        raise ValueError(f'This agent has no foreground/background cgroups: {sorted(missing)}')
-    check_interval(obs, sample_interval_ms * 10**6)
-    window = obs['window']
-    if window['interval_ns'] != 10**9 or window['samples'] != 5:
-        raise ValueError('Expected five 1-second samples')
 
 
 def collector_options(build, models):
@@ -70,7 +60,7 @@ def monitor(args, predictor, out, switcher, collector, interrupts, cfg, *, shado
                 raise RuntimeError(f'Collector exit {code}; see {out}/collector.log')
 
 
-def run(args, predictor, source):
+def run(args, predictor, source, *, mapping, policy_id=None):
     from Agent.Model.Switcher.switcher import Switcher
     from Bench.Compile.compilebench_runner.cli import acquire_lock, scheduler_specs
     from Bench.Compile.compilebench_runner.control import BatchScheduler
@@ -78,7 +68,6 @@ def run(args, predictor, source):
     from Bench.Compile.compilebench_runner.policy import Scheduler
     from Bench.Mixbench.mixbench_runner import collector
 
-    mapping = MappingConfig(**read_json(args.mapping)) if args.mapping else MappingConfig()
     shadows = [PolicyPredictor.load(path) for path in args.shadow_model]
     for model in [predictor, *shadows]:
         check_model(model, args.sample_interval_ms)
@@ -100,7 +89,7 @@ def run(args, predictor, source):
         if initial['state'] != 'disabled' or initial['ops'] is not None or initial['switch_all'] != '0':
             raise RuntimeError('Start from default; will not stop an external scheduler')
         write_json(out / 'run.json', dict(source=source, mode=args.mode, cpus=cpus,
-                   seconds=args.seconds, initial=initial, model=predictor.model_name,
+                   seconds=args.seconds, initial=initial, model=predictor.model_name, policy_id=policy_id,
                    model_dir=str(args.model) if args.model else None,
                    sample_interval_ms=args.sample_interval_ms, decision_interval_ms=1000,
                    scheduler_probe=bool(options.get("bpf_object")),
@@ -139,7 +128,7 @@ def main(mock=None):
                         help='Positive test duration' if mock is not None else '0: until Ctrl+C')
     parser.add_argument('--config', type=Path, help='Trusted scheduler JSON for auto only')
     parser.add_argument('--allow-switch', action='store_true', help='Allow real kernel changes')
-    parser.add_argument('--sample-interval-ms', type=int, choices=INTERVALS_MS, default=1000,
+    parser.add_argument('--sample-interval-ms', type=int, choices=INTERVALS_MS,
                         help='Raw Collector interval. Decisions remain on a 1 s clock.')
     parser.add_argument('--mapping', type=Path, help='JSON mapping settings, e.g. residence_s and alpha')
     parser.add_argument('--shadow-model', type=Path, action='append', default=[],
@@ -159,8 +148,14 @@ def main(mock=None):
         parser.error('Run as wisp, not sudo python')
     source = 'mock' if mock is not None else 'real'
     print('Source:', source, 'Mode:', args.mode, flush=True)
-    predictor = mock if mock is not None else PolicyPredictor.load(args.model)
-    run(args, predictor, source)
+    if mock is not None:
+        mapping = MappingConfig(**read_json(args.mapping)) if args.mapping else MappingConfig()
+        args.sample_interval_ms = args.sample_interval_ms or 1000
+        run(args, mock, source, mapping=mapping)
+    else:
+        policy = load_runtime(args.model, args.mapping, args.sample_interval_ms)
+        args.sample_interval_ms = policy.interval_ms
+        run(args, policy.predictor, source, mapping=policy.mapping, policy_id=policy.policy_id)
 
 
 if __name__ == '__main__':

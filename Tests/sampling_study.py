@@ -10,28 +10,33 @@ import time
 from types import SimpleNamespace
 
 from Agent.Model.sampling import INTERVALS_MS
-from .competition.plan import PROFILES, directory, identity, read, save, trials
+from .calibration_window import WindowError, preserve
+from .competition.plan import PROFILES, directory, identity, phase_settings, read, save, scenario_track, trials
 
 
-def build(profile, seed):
+def build(profile, seed, points=None):
     rng = random.Random(seed)
-    paths = [list(rates) for rates in PROFILES["full"]]
+    paths = ([scenario_track(points, key) for key in ("ABA", "BAB")] if points is not None
+             else [dict(rates=list(rates)) for rates in PROFILES["full"]])
     rng.shuffle(paths)
     if profile == "smoke":
-        paths = [[300, 1400]]
+        paths = [scenario_track(points, "AB") if points else dict(rates=[300, 1400])]
     blocks = []
     order = list(INTERVALS_MS)
     rng.shuffle(order)
-    for i, rates in enumerate(paths):
+    for i, path in enumerate(paths):
         # Rotate the middle slot as well as reversing the order on repetition.
-        blocks.append(dict(repeat=1, rates=rates, order=order[i:] + order[:i]))
+        blocks.append(dict(repeat=1, **path, order=order[i:] + order[:i]))
     if profile == "full":
         # Reverse both trajectory and interval order to balance early/late positions.
-        blocks += [dict(repeat=2, rates=b["rates"], order=b["order"][::-1]) for b in reversed(blocks)]
+        blocks += [dict(b, repeat=2, order=b["order"][::-1]) for b in reversed(blocks)]
     for i, block in enumerate(blocks, 1):
         block["id"] = i
-    return dict(study="sampling-v1", mode="observe", profile=profile, seed=seed, blocks=blocks,
-                window_s=5, decision_ms=1000, runtime_s=60)
+    result = dict(study="sampling-v1", mode="observe", profile=profile, seed=seed, blocks=blocks,
+                  window_s=5, decision_ms=1000, runtime_s=60)
+    if points is not None:
+        result["points"] = list(points)
+    return result
 
 
 def child_cpu():
@@ -95,9 +100,18 @@ def trial(root, plan, block, interval, configs, model, options, mapping, interru
         save(folder / "result.json", record)
 
 
+def check_trajectory(folder, plan, block, ms):
+    from .sampling_report import analyze
+
+    record = read(folder / "result.json")
+    result = analyze(folder, record, block, ms, plan=plan)
+    if not all(p["valid"] for p in result["phases"]):
+        raise WindowError("某段没有完整的有效采样窗")
+
+
 def run(plan, root, args):
     from Agent.Model.features import observation_contract
-    from Agent.Model.Switcher.mapping import MappingConfig
+    from Agent.Model.policy import load_runtime
     from .competition import live
 
     machine = live.machine_info()
@@ -105,12 +119,17 @@ def run(plan, root, args):
             or "openEuler 24.03 (LTS-SP3)" not in (machine["os_release"] or "")):
         raise RuntimeError("请在 openEuler 24.03 LTS-SP3 的 Wisp 内核中用已委派的普通用户运行")
     live.default_state(live.Scheduler())
-    configs = {rate: live.configuration.load_config(args.config, rps=rate, output=root)
-               for rate in sorted({rate for b in plan["blocks"] for rate in b["rates"]})}
+    settings = {s for b in plan["blocks"] for s in phase_settings(b)}
+    configs = {key: live.workload_config(args.config, root, key) for key in sorted(settings)}
     cfg = next(iter(configs.values()))
     if cfg["cpus"] != machine["available_cpus"] or cfg["runtime_s"] != plan["runtime_s"]:
         raise ValueError("VM 配置需使用全部可用 CPU，每段运行 60 秒")
-    model = live.agent.PolicyPredictor.load(args.model)
+    baseline = load_runtime(args.model, args.mapping)
+    model = baseline.predictor
+    # This experiment changes the collection clock, so its decisions must not
+    # be attributed to an unchanged deployment snapshot.
+    if baseline.policy_id:
+        model.policy_id = None
     if (live.agent.observation_schema(model) != observation_contract(profile="pressure")
             or not getattr(model, "environment", None)):
         raise ValueError("需要带训练环境信息的全机压力模型")
@@ -118,15 +137,15 @@ def run(plan, root, args):
     for ms in INTERVALS_MS:
         live.agent.check_model(model, ms)
     options = live.agent.collector_options(live.collector.SOURCE / "bench/build", [model])
-    mapping = MappingConfig(**read(args.mapping)) if args.mapping else MappingConfig()
-    paths = [args.model / name for name in ("model.joblib", "model_metadata.json", "feature_schema.json")]
+    mapping = baseline.mapping
+    paths = baseline.files
     paths += [args.config, cfg["front"]["program"], cfg["front"]["provenance"],
               cfg["back"]["program"], options["binary"]]
     if args.mapping:
         paths.append(args.mapping)
     frozen = {str(Path(p).resolve()): live.digest(p) for p in paths}
     plan.update(started_utc=datetime.now(timezone.utc).isoformat(), kernel=machine["uname"][2],
-                cpus=cfg["cpus"], model=model.model_name, mapping=asdict(mapping),
+                cpus=cfg["cpus"], model=model.model_name, mapping=asdict(mapping), source_policy_id=baseline.policy_id,
                 cooldown_s=cfg["cooldown_s"], sha256=frozen)
     root.mkdir(parents=True)
     save(root / "plan.json", plan)
@@ -139,20 +158,29 @@ def run(plan, root, args):
         stack.callback(interrupts.restore)
         guard = stack.enter_context(live.queue.DesktopGuard("Wisp sampling", headless=True))
         for block, ms in trials(plan):
-            print(f'第 {block["id"]}/{len(plan["blocks"])} 组，{ms} ms，RPS {block["rates"]}', flush=True)
-            time.sleep(cfg["cooldown_s"])
-            interrupts.check()
-            guard.check()
-            if any(live.digest(p) != value for p, value in frozen.items()):
-                raise RuntimeError("采集器、负载、参数或模型发生变化")
-            issue = live.power_error(machine["power"], live.power_state(), "采集间隔实验")
-            if issue:
-                raise RuntimeError(issue)
-            trial(root, plan, block, ms, [configs[r] for r in block["rates"]],
-                  model, options, mapping, interrupts)
+            for attempt in range(2):
+                print(f'第 {block["id"]}/{len(plan["blocks"])} 组，{ms} ms，RPS {block["rates"]}', flush=True)
+                time.sleep(cfg["cooldown_s"])
+                interrupts.check()
+                guard.check()
+                if any(live.digest(p) != value for p, value in frozen.items()):
+                    raise RuntimeError("采集器、负载、参数或模型发生变化")
+                issue = live.power_error(machine["power"], live.power_state(), "采集间隔实验")
+                if issue:
+                    raise RuntimeError(issue)
+                trial(root, plan, block, ms, [configs[key] for key in phase_settings(block)],
+                      model, options, mapping, interrupts)
+                if not args.retry or attempt:
+                    break
+                folder = directory(root, block, str(ms))
+                try:
+                    check_trajectory(folder, plan, block, ms)
+                    break
+                except WindowError as exc:
+                    preserve(root, folder, exc)
 
 
-def main(argv=None):
+def main(argv=None, *, retry=False):
     from .sampling_report import generate
     parser = argparse.ArgumentParser(description="Wisp 全机压力模型采样间隔对照，仅观察默认调度器")
     commands = parser.add_subparsers(dest="action", required=True)
@@ -160,6 +188,7 @@ def main(argv=None):
         cmd = commands.add_parser(action)
         cmd.add_argument("--profile", choices=["full", "smoke"], default="full")
         cmd.add_argument("--seed", type=int, default=618)
+        cmd.add_argument("--points", nargs=2, metavar=("A", "B"), help="前台/后台/RPS 两个负载点")
         if action == "run":
             cmd.add_argument("--config", type=Path, default=Path("Bench/Mixbench/mixtest.vm.json"))
             cmd.add_argument("--model", type=Path, required=True, help="可信全机压力模型目录")
@@ -167,13 +196,19 @@ def main(argv=None):
             cmd.add_argument("--output", type=Path, required=True)
     commands.add_parser("report").add_argument("directory", type=Path)
     args = parser.parse_args(argv)
+    args.retry = retry
     if args.action == "report":
         return generate(args.directory)
-    plan = build(args.profile, args.seed)
+    try:
+        plan = build(args.profile, args.seed, args.points)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.action == "plan":
         seconds = 0
+        if args.points:
+            print("A、B 负载点", *args.points)
         for b in plan["blocks"]:
-            print(f'第 {b["id"]} 组，RPS {b["rates"]}，采集顺序 {b["order"]} ms')
+            print(f'第 {b["id"]} 组，{b.get("scenario", "")} RPS {b["rates"]}，采集顺序 {b["order"]} ms')
             seconds += len(b["order"]) * (30 + plan["runtime_s"] * len(b["rates"]))
         print(f"按每条轨迹冷却 30 秒估算共 {seconds / 60:g} 分钟，另计进程启停。")
         return 0

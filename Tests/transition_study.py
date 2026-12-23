@@ -8,8 +8,9 @@ import random
 import time
 from types import SimpleNamespace
 
-from .competition.plan import FIXED, directory, identity, read, save
+from .competition.plan import FIXED, directory, identity, parse_point, read, save, scenario_track
 from . import transition_probe
+from .calibration_window import WindowError, preserve
 
 
 PREFIX_S = 30
@@ -19,24 +20,39 @@ NS = 10**9
 ARMS = ("aa", "ab", "bb", "ba")
 
 
-def build(profile="full", seed=618, other="scx_lavd"):
-    if profile not in ("smoke", "full") or other not in FIXED[1:]:
+def build(profile="full", seed=618, other="scx_lavd", points=None, base="default"):
+    if profile not in ("smoke", "full") or other not in FIXED[1:] or base not in FIXED or base == other:
         raise ValueError("Invalid transition plan")
+    if points is not None:
+        scenario_track(points, "AB")
     rng = random.Random(seed)
     blocks = []
     for repeat in range(1, 2 if profile == "smoke" else 4):
-        rates = [300] if profile == "smoke" else [300, 1400]
-        rng.shuffle(rates)
-        for rate in rates:
+        loads = list(points) if points else [300, 1400]
+        if profile == "smoke":
+            loads = loads[:1]
+        rng.shuffle(loads)
+        for load in loads:
             order = list(ARMS)
             rng.shuffle(order)
-            blocks.append(dict(id=len(blocks)+1, repeat=repeat, rate=rate, order=order))
-    return dict(study="transition-v1", profile=profile, seed=seed, other=other,
+            block = dict(id=len(blocks)+1, repeat=repeat, order=order)
+            if points:
+                rate, back, front = parse_point(load)
+                block.update(point=load, rate=rate, back_threads=back, front_workers=front)
+            else:
+                block["rate"] = load
+            blocks.append(block)
+    plan = dict(study="transition-v1", profile=profile, seed=seed, other=other,
                 prefix_s=PREFIX_S, runtime_s=RUNTIME_S, horizons=list(HORIZONS), blocks=blocks)
+    if points:
+        plan["points"] = list(points)
+    if base != "default":
+        plan["base"] = base
+    return plan
 
 
 def policies(plan, arm):
-    names = {"a": "default", "b": plan["other"]}
+    names = {"a": plan.get("base", "default"), "b": plan["other"]}
     return names[arm[0]], names[arm[1]]
 
 
@@ -80,8 +96,10 @@ def measure(folder, source, target, cfg, interrupts, record):
                     save(folder / "action.json", record["action"])
                 else:
                     time.sleep(.01)
-        if "action" not in record or len(record["phases"]) != 1 or record["phases"][0]["error"]:
-            raise RuntimeError(f"负载或定时动作不完整，见 {folder}")
+        if "action" not in record or len(record["phases"]) != 1:
+            raise RuntimeError(f"缺少定时动作或负载阶段，见 {folder}")
+        # Audit timing after restoration, when the request trace and both
+        # native logs can be checked against the exact joint window.
         controller.verify(owner.state)
         error = controller.stop()
         if error:
@@ -102,15 +120,50 @@ def trial(plan, block, arm, root, cfg, interrupts):
             measure(folder, source, target, cfg, interrupts, record)
         finally:
             record["final"] = live.default_state(live.Scheduler())
-        # Stop on the first invalid trace instead of repeating an unusable protocol.
+        # Audit only after restoration. A failed controller must never enter the retry path.
         record["evidence_sha256"] = evidence_hashes(folder)
-        audit(folder, plan, block, arm, record)
+        measured = audit(folder, plan, block, arm, record)
+        if measured.get("front_tail_s") is not None:
+            print(f'前台额外运行 {measured["front_tail_s"]:.3f} 秒，共同观测窗完整，仅计窗口成绩。', flush=True)
         record["status"] = "completed"
+        return measured
     except BaseException as exc:
         record["error"] = str(exc) or type(exc).__name__
         raise
     finally:
         save(folder / "result.json", record)
+
+
+def run_block(root, block, arms, measure_arm, *, retry):
+    """Evaluate only the measurement window and pre-action comparability for retries."""
+    from .transition_report import comparable
+
+    measured, issues = {}, {}
+    for arm in arms:
+        try:
+            measured[arm] = measure_arm(arm)
+        except WindowError as exc:
+            if not retry:
+                raise
+            issues[arm] = str(exc)
+    if not retry:
+        return
+    for start in ("a", "b"):
+        pair = [arm for arm in arms if arm.startswith(start)]
+        if not pair:
+            continue
+        reason = next((issues[a] for a in pair if a in issues), None)
+        if not reason and comparable(measured[start + "a"], measured[start + "b"]):
+            continue
+        for arm in pair:
+            preserve(root, directory(root, block, arm), reason or "同起点前缀后台速度偏离超过可比范围")
+        # Both members have the same initial scheduler. Keep their randomized order.
+        for arm in pair:
+            try:
+                measure_arm(arm)
+            except WindowError as exc:
+                # The final report will flag this pair and prevent freezing the policy.
+                print(f"补测仍缺测，保留其余独立对照，{exc}", flush=True)
 
 
 def run(plan, root, args):
@@ -123,8 +176,12 @@ def run(plan, root, args):
             "openEuler 24.03 (LTS-SP3)" not in (machine["os_release"] or "")):
         raise RuntimeError("实测需要 openEuler 24.03 LTS-SP3 和 Wisp 内核")
     live.default_state(live.Scheduler())
-    configs = {rate: live.configuration.load_config(args.config, rps=rate, output=root)
-               for rate in sorted({b["rate"] for b in plan["blocks"]})}
+    configs = {}
+    for block in plan["blocks"]:
+        key = block.get("point", block["rate"])
+        if key not in configs:
+            setting = block["rate"], block.get("back_threads"), block.get("front_workers")
+            configs[key] = live.workload_config(args.config, root, setting)
     cfg = next(iter(configs.values()))
     if cfg["cpus"] != machine["available_cpus"] or cfg["timeout_s"] <= RUNTIME_S:
         raise ValueError("需要使用全部可用 CPU 且超时时间大于连续运行时间")
@@ -141,7 +198,12 @@ def run(plan, root, args):
     plan.update(started_utc=datetime.now(timezone.utc).isoformat(), kernel=machine["uname"][2],
                 cpus=cfg["cpus"], probe=probe, sha256=frozen, ops=specs[plan["other"]]["ops"],
                 cooldown_s=cfg["cooldown_s"], rps_tolerance=cfg["rps_tolerance"],
-                latency_limit_us=cfg["latency_limit_us"], back_threads=cfg["back"]["threads"])
+                latency_limit_us=cfg["latency_limit_us"],
+                back_threads=None if plan.get("points") else cfg["back"]["threads"])
+    if "base" in plan:
+        plan["base_ops"] = specs[plan["base"]]["ops"]
+    if args.resume:
+        args.resume.install(root, plan, machine)
     save(root / "plan.json", plan)
     save(root / "machine.json", machine)
     save(root / "config.json", read(args.config))
@@ -153,11 +215,17 @@ def run(plan, root, args):
         guard = stack.enter_context(live.queue.DesktopGuard("Wisp transitions", headless=True))
         stack.callback(live.restore_noninteractive, os.environ.get("WISP_SUDO_NONINTERACTIVE"))
         os.environ["WISP_SUDO_NONINTERACTIVE"] = "1"
-        log = stack.enter_context((root / "authorization.log").open("x"))
-        auth = stack.enter_context(live.queue.Authorization(log))
+        auth = args.authorization
+        if auth is None:
+            log = stack.enter_context((root / "authorization.log").open("x"))
+            auth = stack.enter_context(live.queue.Authorization(log))
         for block in plan["blocks"]:
-            for arm in block["order"]:
-                print(f'第 {block["id"]} 组，RPS {block["rate"]}，{" → ".join(policies(plan, arm))}', flush=True)
+            arms = [arm for arm in block["order"]
+                    if not args.resume or f'block-{block["id"]:02}/{arm}' not in args.resume.records]
+
+            def measure_arm(arm):
+                key = block.get("point", block["rate"])
+                print(f'第 {block["id"]} 组，负载 {key}，{" → ".join(policies(plan, arm))}', flush=True)
                 time.sleep(cfg["cooldown_s"])
                 interrupts.check()
                 guard.check()
@@ -167,10 +235,12 @@ def run(plan, root, args):
                 issue = live.power_error(machine["power"], live.power_state(), "切换代价对照")
                 if issue:
                     raise RuntimeError(issue)
-                trial(plan, block, arm, root, configs[block["rate"]], interrupts)
+                return trial(plan, block, arm, root, configs[key], interrupts)
+
+            run_block(root, block, arms, measure_arm, retry=args.authorization is not None)
 
 
-def main(argv=None):
+def main(argv=None, *, resume=None, authorization=None):
     from .transition_report import generate
     parser = argparse.ArgumentParser(description=__doc__)
     cmds = parser.add_subparsers(dest="action", required=True)
@@ -179,22 +249,30 @@ def main(argv=None):
         cmd.add_argument("--seed", type=int, default=618)
         cmd.add_argument("--profile", choices=["smoke", "full"], default="full")
         cmd.add_argument("--other", choices=FIXED[1:], default="scx_lavd")
+        cmd.add_argument("--base", choices=FIXED, default="default")
+        cmd.add_argument("--points", nargs=2, metavar=("A", "B"), help="前台/后台/RPS 两个负载点")
         if action == "run":
             cmd.add_argument("--allow-switch", action="store_true", required=True)
             cmd.add_argument("--output", type=Path, required=True)
             cmd.add_argument("--config", type=Path, default=Path("Bench/Mixbench/mixtest.vm.json"))
-            cmd.add_argument("--source", type=Path, default=Path(
-                "Bench/Schbench/bench/src/schbench-24e32b8ef67cbafb0761aed68747d90a291767ae/schbench.c"))
+            cmd.add_argument("--source", type=Path, default=transition_probe.DEFAULT_SOURCE)
     cmds.add_parser("report").add_argument("directory", type=Path)
     args = parser.parse_args(argv)
+    args.resume = resume
+    args.authorization = authorization
     if args.action == "report":
         return generate(args.directory)
-    plan = build(args.profile, args.seed, args.other)
+    try:
+        plan = build(args.profile, args.seed, args.other, args.points, args.base)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.action == "plan":
         for b in plan["blocks"]:
-            print(f'第 {b["id"]} 组，RPS {b["rate"]}，' + "，".join(
-                " → ".join(policies(plan, arm)) for arm in b["order"]))
-        count = len(plan["blocks"]) * len(ARMS)
+            pending = [arm for arm in b["order"] if not resume or f'block-{b["id"]:02}/{arm}' not in resume.records]
+            if pending:
+                print(f'第 {b["id"]} 组，负载 {b.get("point", b["rate"])}，' + "，".join(
+                    " → ".join(policies(plan, arm)) for arm in pending))
+        count = len(plan["blocks"]) * len(ARMS) - (len(resume.records) if resume else 0)
         print(f"共 {count} 场，按每场冷却 30 秒估算 {count*(30+RUNTIME_S)/60:.1f} 分钟，另计加载和恢复")
         return 0
     root = args.output.resolve()

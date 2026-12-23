@@ -9,7 +9,8 @@ from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
 
-from Agent.Model.features import POLICIES, read_json, write_json
+from Agent.Model.features import POLICIES, write_json
+from Agent.Model.policy import load_runtime
 from Agent.Model.predictor import PolicyPredictor
 from Agent.Model.sampling import INTERVALS_MS, check_interval
 from Agent.Model.data.records import observation
@@ -22,6 +23,19 @@ def replay(path, predictor, mapping=None):
     if path.name not in POLICIES:
         raise ValueError('Choose run-NNN/<policy>, e.g. run-001/default')
     samples, bounds = observation(path, observation_schema(predictor))
+    if getattr(predictor, 'policy_id', None) and predictor.model_name == 'dual-pressure':
+        from Agent.Model.outcomes.replay import runtime_action
+        choice = runtime_action(predictor, mapping, path.name, (samples, bounds))
+        print('Static first confirmed action, already resident:', predictor.policy_id, choice)
+        return
+    if getattr(predictor, 'policy_id', None):
+        from Agent.Model.outcomes.replay import Trace, first_action, rolling_windows
+        trace = Trace(bounds[0], list(rolling_windows(path.name, samples, observation_schema(predictor), bounds)))
+        vectors = [step[0] for step in trace.windows if step]
+        estimates = predictor.model.score_many([path.name] * len(vectors), vectors)
+        choice = first_action(path.name, trace, estimates, mapping, outside=predictor.model.outside)
+        print('Static first confirmed action, already resident:', predictor.policy_id, choice)
+        return
     if mapping is None:
         result = predictor.predict_policy(path.name, samples, bounds=bounds)
     else:
@@ -141,6 +155,7 @@ def live(args, predictor, *, shadows=()):
         for phase in phases:
             check_environment(model, phase['cpus'], automatic=args.mode == 'auto')
     write_json(root / 'run.json', dict(mode=args.mode, mapping=asdict(mapping),
+               policy_id=getattr(predictor, "policy_id", None),
                sample_interval_ms=args.sample_interval_ms, rps=args.rps,
                models=[dict(name=model.model_name, directory=str(path.resolve()))
                        for model, path in zip(models, [args.model, *args.shadow_model] if models else [],
@@ -195,7 +210,7 @@ def main():
     parser.add_argument('--config', type=Path, default=Path('Bench/Mixbench/mixtest.json'))
     parser.add_argument('--rps', type=int, nargs='+', default=[250])
     parser.add_argument('--mapping', type=Path, help='JSON settings for action scoring models')
-    parser.add_argument('--sample-interval-ms', type=int, choices=INTERVALS_MS, default=1000)
+    parser.add_argument('--sample-interval-ms', type=int, choices=INTERVALS_MS)
     parser.add_argument('--allow-switch', action='store_true', help='Allow real kernel changes')
     args = parser.parse_args()
     if hasattr(os, 'getuid') and os.getuid() == 0:
@@ -210,13 +225,18 @@ def main():
     if args.mode not in POLICIES or args.model:
         if not args.model:
             parser.error('Pass --model with a trusted Wisp model directory')
-        predictor = PolicyPredictor.load(args.model)
+        policy = load_runtime(args.model, args.mapping, args.sample_interval_ms)
+        predictor = policy.predictor
+        if args.mapping and not hasattr(predictor, 'score_actions'):
+            parser.error('--mapping requires a scoring model')
+        args.mapping = policy.mapping if policy.policy_id or args.mapping else None
+        args.sample_interval_ms = policy.interval_ms
         print('Model:', predictor.model_name, 'task:', predictor.schema.get('task', 'multiclass'),
               'metrics:', len(observation_schema(predictor)['metrics']), flush=True)
-    if args.mapping:
-        if not hasattr(predictor, 'score_actions'):
-            parser.error('--mapping requires a scoring model')
-        args.mapping = MappingConfig(**read_json(args.mapping))
+    elif args.mapping:
+        parser.error('--mapping requires a scoring model')
+    else:
+        args.sample_interval_ms = args.sample_interval_ms or 1000
     if args.mode == 'replay':
         replay(args.attempt, predictor, args.mapping)
     else:

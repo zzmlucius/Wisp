@@ -8,12 +8,12 @@ from shutil import copyfile
 from tempfile import TemporaryDirectory
 
 from .features import CGROUP_METRICS, read_json, write_json
-from .predictor import PolicyPredictor
+from .predictor import PolicyPredictor, model_filename
 from .sampling import INTERVALS_MS, check_interval
 from .Switcher.mapping import MappingConfig
 
 
-ARTIFACTS = ("model.joblib", "model_metadata.json", "feature_schema.json")
+DESCRIPTORS = ("model_metadata.json", "feature_schema.json")
 MANIFEST = "policy.json"
 
 
@@ -27,7 +27,8 @@ class RuntimePolicy:
 
     @property
     def files(self):
-        paths = [self.directory / name for name in ARTIFACTS]
+        artifact = getattr(self.predictor, "artifact", "model.joblib")
+        paths = [self.directory / name for name in (artifact, *DESCRIPTORS)]
         if self.policy_id:
             paths.append(self.directory.parent / MANIFEST)
         return paths
@@ -47,7 +48,8 @@ def check_model(predictor, sample_interval_ms=1000):
 
 
 def fingerprints(directory):
-    return {name: sha256((directory / name).read_bytes()).hexdigest() for name in ARTIFACTS}
+    artifact = model_filename(read_json(directory / "model_metadata.json"))
+    return {name: sha256((directory / name).read_bytes()).hexdigest() for name in (artifact, *DESCRIPTORS)}
 
 
 def identity(settings):
@@ -103,7 +105,7 @@ def freeze(source, output, *, mapping_path=None, interval_ms=1000):
     with TemporaryDirectory(dir=output.parent) as tmp:
         folder = Path(tmp) / "policy"
         (folder / "model").mkdir(parents=True)
-        for name in ARTIFACTS:
+        for name in files:
             copyfile(source / name, folder / "model" / name)
         write_json(folder / MANIFEST, dict(policy_id=key, **settings))
         load_frozen(folder)

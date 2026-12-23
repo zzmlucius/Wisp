@@ -133,6 +133,7 @@ class BatchScheduler(Scheduler):
                 self.active = True
                 self.call("start", index=POLICIES[1:].index(policy))
         deadline = time.monotonic() + self.timeout
+        self.first_observed_ns = None
         candidate, stable_since = None, None
         history = []
         while time.monotonic() < deadline:
@@ -148,6 +149,8 @@ class BatchScheduler(Scheduler):
                       state["state"] == "enabled" and state["ops"] == self.specs[policy]["ops"] and state["switch_all"] == "1")
             if state["state"] == "enabled" and (policy == "default" or state["ops"] != self.specs[policy]["ops"]):
                 raise PolicyError(f"调度器名称不匹配: {state['ops']!r}")
+            if wanted and self.first_observed_ns is None:
+                self.first_observed_ns = time.monotonic_ns()
             if not wanted or candidate != state:
                 candidate, stable_since = state if wanted else None, time.monotonic() if wanted else None
             if wanted and time.monotonic() - stable_since >= self.settle:
@@ -177,6 +180,7 @@ class BatchScheduler(Scheduler):
                 while True:
                     state = self.snapshot()
                     if state["state"] == "disabled" and state["ops"] is None and state["switch_all"] == "0":
+                        self.disabled_observed_ns = time.monotonic_ns()
                         break
                     if time.monotonic() >= deadline:
                         raise ControlError("停止后未恢复 disabled；不会终止其他调度器")

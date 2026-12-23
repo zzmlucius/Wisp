@@ -7,7 +7,8 @@ from statistics import median
 from Agent.Model.sampling import INTERVALS_MS, SECOND
 from Agent.Model.Switcher.observe_replay import compare
 from Agent.Model.Switcher.shadow import proposed, usable
-from .competition.plan import directory, identity, read, save
+from .calibration_window import WindowError, front_tail
+from .competition.plan import directory, identity, phase_settings, read, save
 
 
 def fraction(num, den):
@@ -23,7 +24,7 @@ def phase_metrics(events, anchor, start, end):
     first = math.ceil((start - anchor) / SECOND) + 5
     stop = (end - anchor) // SECOND + 1
     if first >= stop:
-        raise ValueError("共同负载时间不足一个完整观测窗")
+        raise WindowError("共同负载时间不足一个完整观测窗")
     slots = {}
     for event in full:
         slot = round((event["sample_ns"] - anchor) / SECOND)
@@ -60,7 +61,7 @@ def analyze(folder, record, block, interval, *, plan=None):
                 raise ValueError("原始采样时间戳不匹配")
             stamps.append(stamp)
     if len(stamps) < 2:
-        raise ValueError("没有足够的采样记录")
+        raise WindowError("没有足够的采样记录")
     gaps = sorted((b - a) / 1e6 for a, b in zip(stamps, stamps[1:]))
     events = [json.loads(line) for line in (folder / "decisions.jsonl").read_text().splitlines()]
     previous, seen = 0, set(stamps)
@@ -73,18 +74,26 @@ def analyze(folder, record, block, interval, *, plan=None):
         previous = e["sample_ns"]
 
     phases, last = [], 0
-    for i, (row, rate) in enumerate(zip(record["phases"], block["rates"], strict=True), 1):
+    for i, (row, setting) in enumerate(zip(record["phases"], phase_settings(block), strict=True), 1):
+        rate, back, front = setting
         if (row["phase"], row["target_rps"]) != (i, rate):
             raise ValueError("负载阶段与计划不同")
-        if row["error"]:
-            raise ValueError(f'第 {i} 段技术缺测，{row["error"]}')
-        evidence = read(folder / f"phase-{i:02}" / "execution.json")
+        if front is not None and (row.get("front_workers"), row.get("back_threads")) != (front, back):
+            raise ValueError("采样实验线程数与计划不同")
+        stage = folder / f"phase-{i:02}"
+        evidence = read(stage / "execution.json")
+        tail = front_tail(stage, row, evidence, 60)
         children = [evidence["children"][name] for name in ("front", "back")]
         start = max(c["exec_monotonic_ns"] for c in children)
         end = min(c["last_alive_ns"] for c in children)
         if evidence["status"] != "completed" or not last < start < end:
             raise ValueError("负载执行区间不完整或重叠")
-        phases.append(dict(phase=i, rps=rate, start_ns=start, end_ns=end,
+        if tail is not None:
+            if end - start < 60 * SECOND * row["timing"]["tolerances"]["min_overlap_ratio"]:
+                raise WindowError("前台延迟退出且共同采样窗不足")
+            end = min(end, start + 60 * SECOND)
+        phases.append(dict(phase=i, rps=rate, front_workers=front, back_threads=back, start_ns=start, end_ns=end,
+                           front_tail_s=tail,
                            **phase_metrics(events, stamps[0], start, end)))
         last = end
 
@@ -160,11 +169,45 @@ def mapping_comparison(common, interval):
     return result
 
 
+def recommend(common, profile):
+    """Predeclared development rule. Prefer the slowest clock with repeatable benefit."""
+    selection = dict(interval_ms=1000, complete=False, candidates={})
+    if profile != "full" or len(common) != 4:
+        return selection
+    selection["complete"] = True
+    for ms in (500, 250):
+        data = paired(common, ms)
+        cpu = [sum(g[ms][k] - g[1000][k] for k in ("agent_cpu_pct", "collector_cpu_pct")) for g in common]
+        comparable = data["first_ready_s"]["deltas"]
+        lost = sum(bool(a["first_target"]) and a["first_target"] != b["first_target"]
+                   for g in common for a, b in zip(g[1000]["phases"][1:], g[ms]["phases"][1:], strict=True))
+        faster = sum(d <= -.5 for d in comparable)
+        fewer_gaps = sum(d <= -.01 for d in data["missing_rate"]["deltas"])
+        reasons = []
+        if not (len(comparable) >= 4 and faster >= .75 * len(comparable) or fewer_gaps >= 3):
+            reasons.append("响应或缺窗改善未重复出现")
+        if lost:
+            reasons.append("丢失或更换原有就绪目标")
+        if median(cpu) > .5:
+            reasons.append("单核开销增幅超过 0.5 个百分点")
+        for field, label in (("change_rate", "建议变化"), ("unsupported_rate", "越界"), ("missing_rate", "缺窗")):
+            if data[field]["paired"] != 4 or data[field]["median_delta"] > .01:
+                reasons.append(label + "数据不足或增幅超过 1 个百分点")
+        selection["candidates"][str(ms)] = dict(cpu_delta_pp=median(cpu), faster=faster, lost=lost,
+                                                same_target=len(comparable), fewer_gaps=fewer_gaps, reasons=reasons)
+        if not reasons and selection["interval_ms"] == 1000:
+            selection["interval_ms"] = ms
+    return selection
+
+
 def generate(root):
+    from .sampling_study import build
     plan = read(root / "plan.json")
     if (plan["study"] != "sampling-v1" or plan["mode"] != "observe"
             or plan["window_s"] != 5 or plan["decision_ms"] != 1000 or not plan["blocks"]):
         raise ValueError("需要固定 5 秒窗和 1 秒决策周期的观察实验")
+    if plan["blocks"] != build(plan["profile"], plan["seed"], plan.get("points"))["blocks"]:
+        raise ValueError("采样实验轮次或负载轨迹不符")
     key = identity(plan)
     records, failures, common = [], [], []
     for i, block in enumerate(plan["blocks"], 1):
@@ -186,9 +229,11 @@ def generate(root):
         if len(group) == len(INTERVALS_MS):
             common.append(group)
     comparisons = {str(ms): paired(common, ms) for ms in INTERVALS_MS if ms != 1000}
+    selection = recommend(common, plan["profile"])
     mappings = {str(ms): mapping_comparison(common, ms) for ms in INTERVALS_MS}
     save(root / "report.json", dict(plan_id=key, common=len(common), planned=len(plan["blocks"]),
-                                   records=records, failures=failures, vs_1000_ms=comparisons, mappings=mappings))
+                                   records=records, failures=failures, vs_1000_ms=comparisons, mappings=mappings,
+                                   recommendation=selection))
     lines = ["# Wisp 采样间隔对照", "",
              f'三档均有记录的轨迹组 {len(common)}/{len(plan["blocks"])}。保持默认调度器，仅观察建议。', "",
              "| 组 | 间隔 ms | 实际中位 / p95 ms | Agent 单核 % | Collector 单核 % | 缺窗率 | 稳态建议变化率 |",
@@ -203,6 +248,15 @@ def generate(root):
             pair = comparison[field]
             value = "无配对" if not pair["paired"] else f'{pair["median_delta"]:+.3f} 秒'
             lines.append(f'- {ms} ms 首次{label} {value}，配对 {pair["paired"]}/{pair["total"]}')
+    lines += ["", "## 采集间隔建议", "",
+              (f'建议带入闭环验证的间隔为 {selection["interval_ms"]} ms。'
+               if selection["complete"] else "缺少四个完整配对组，暂保留 1000 ms。"),
+              "观察模式只验证建议和开销，不能证明实际切换更有利。"]
+    for ms, r in selection["candidates"].items():
+        reason = "、".join(r["reasons"]) or "通过初筛"
+        lines.append(f'- {ms} ms，单核开销变化 {r["cpu_delta_pp"]:+.3f} 个百分点，'
+                     f'同目标提前至少 0.5 秒 {r["faster"]}/{r["same_target"]} 段，'
+                     f'缺窗率下降至少 1 个百分点 {r["fewer_gaps"]}/4 组。{reason}。')
     if any(mappings.values()):
         lines += ["", "## 同轨迹映射回放", "", "排除冷启动，仅比较建议。时间差只统计首次就绪目标相同的阶段。", "",
                   "| 采集 ms | 改动 | 同目标阶段 / 总数 | 首次就绪时间差 | 新增 / 丢失就绪 | 改换目标 | 稳态变化次数差 |",
@@ -214,6 +268,9 @@ def generate(root):
                 lines.append(f'| {ms} | {name} | {result["same_target"]}/{result["transitions"]} | {value} '
                              f'| {result["gained_ready"]}/{result["lost_ready"]} | {result["different_target"]} '
                              f'| {result["changes_delta"]:+d} |')
+    lines.extend(f'- 第 {r["block"]} 组 {r["interval_ms"]} ms 第 {p["phase"]} 段前台额外运行 '
+                 f'{p["front_tail_s"]:.3f} 秒，仅计共同采样窗。'
+                 for r in records for p in r["phases"] if p["front_tail_s"] is not None)
     lines.extend(f'- 第 {f["block"]} 组 {f["interval_ms"]} ms 缺测，{f["error"]}' for f in failures)
     (root / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("采样报告", root / "report.md", "完整组", len(common), "/", len(plan["blocks"]))

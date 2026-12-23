@@ -110,7 +110,8 @@ class Switcher:
         deadline = end + MAX_WINDOW_AGE_NS
         if expires_ns is not None:
             deadline = min(deadline, expires_ns)
-        if monotonic_ns() > deadline:
+        self.action_started_ns = monotonic_ns()
+        if self.action_started_ns > deadline:
             return "expired"
 
         try:
@@ -126,5 +127,7 @@ class Switcher:
             self._fallback_to_default()
             return "fallback"
 
+        field = "disabled_observed_ns" if target == "default" else "first_observed_ns"
+        self.first_observed_ns = getattr(self.controller, field, None)
         self._record(target, state)
         return "switched"

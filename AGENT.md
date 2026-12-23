@@ -1,31 +1,28 @@
-# Wisp 下一轮重构
+# Wisp 候选冻结与交付
 
-目标是在 **openEuler 24.03 LTS-SP3、`6.18.66-wisp618`** 上，让 Agent 在负载变化时能选对调度器，也能及时离开当前策略。使用 schbench 前台和 sysbench CPU 后台。先做可离线验证的改动，再用比赛虚拟机标定参数。
+当前候选为 `Agent/Model/results/night1.wXmuQLQn/dual-rc1`。2026-12-23 三轮闭环已完成，归档 `bench/overnight/showcase.n3Km3Qr6`。**保留 RC1 作为开发基线，暂缓最终定版和盲测。**
 
-## 1. 验证高压力下的泛化
+## 已核验
 
-入口：[分组训练和回放](Agent/Model/docs/OUTCOMES.md#双时段开发数据)、[模型支持范围](Agent/Model/outcomes/base.py)、[分阶段数据](Tests/STAGED.md)。
+- [x] 14 vCPU、openEuler 24.03 LTS-SP3、`6.18.66-wisp618`。90 场均完成并恢复 default。采集日志可重放全部 18 次切换，宿主日志中电源模式均为 balanced，交流电在线。
+- [x] 复核冻结协议和逐请求证据。评分为 `quality_stop`。B 下 default 8 段、Rusty 1 段前台退出超时，影响 8 个配对阶段。整段评分保留缺测。
+- [x] 五方共同有效的 28 段中，Agent 达标 19 段，最佳固定策略 default 达标 22 段。相差 −10.71 个百分点。双方共同达标时，后台事件率变化中位数为 −0.37%。前 55 秒的达标窗合计为 Agent 1575 秒、default 1190 秒，不能用于替换 60 秒整段成绩。
 
-- [ ] 虚拟机实验暂缓。[默认策略复测](Agent/Model/docs/DRIFT.md#默认策略复测与宿主频率)仍只有首晚的 34.0%。恢复实验时先用[同步容量记录](Tests/STAGED.md#跨时段容量检查)核对持续负载下的宿主频率与来宾吞吐。恢复可比条件或为新容量单独建立基线后再扩测。
-- [ ] 用质量通过的独立开发时段复核[历史后段训练的压力模型](Agent/Model/docs/DRIFT.md)。重点检查 14/14 高压下的前台达标、候选缺测和整轮越界保持。记录虚拟机资源配置和宿主负载，避免把不同时段的性能差异直接归因于调度器。
-- [ ] 用 Wisp 来宾的同一轨迹比较首窗 Outcome Forest 与[共享后台 XGBoost 的森林](Agent/Model/docs/DRIFT.md#前台达标与后台收益的分开验证)。将联合达标集合和[三窗联合 LightGBM](Agent/Model/docs/DRIFT.md#单窗与多窗口训练)留作[离线影子对照](Agent/Model/docs/OUTCOMES.md#从原始采样离线比较模型)。用同轮独立固定策略成绩核对各起点的救回、损害及共同达标时的后台进度。
-- [ ] 冻结模型、特征和映射参数后分别报告 `holdout` 与 `transfer`。盲测结果不得用于回调。
+## 下一轮优先项
 
-## 2. 实测采集间隔
+- [ ] **B 的切入耗时。** 12 段都切到 LAVD，整段 P99 全部超限。建议和执行分别检查，发起至首次观测目标的中位耗时为 5.24 秒，73.4% 的慢请求在首次观测前已完成。优先拆解 LAVD 初始化、加载和挂接时间。单独缩短首次观测后的稳定确认期无法消除已有损失。A 的 6 次回切均达标，作为回归检查。
+- [ ] **C 的前台吞吐。** Agent 6 段均保持 default，5 段 RPS 不足。固定 default 达标 4/6，LAVD 达标 6/6。以相同负载随机轮换纯 default、仅采集、只预测不执行和固定 LAVD，区分观测开销、负载波动与策略收益。保留 C，取消对其必然适合保持的假设。
+- [ ] 使用独立输出目录验证新候选，继续按[闭环流程](Tests/CLOSED_LOOP.md)报告整段成绩、动态响应和技术缺测。正式实测由测试人员启动。
+- [ ] 确定最终版本后，按[分阶段评测](Tests/STAGED.md#保存策略与逐窗评测)分别报告 holdout 和 transfer。闭环与盲测核对相同的 policy_id，盲测结果不用于调参。
 
-入口：[采样间隔对照](Tests/STAGED.md#采样间隔对照)、[Agent](Agent/main.py)、[采样聚合](Agent/Model/sampling.py)。
+## 复核入口
 
-- [ ] 固定同一个全机压力模型、5 秒窗口和 1 秒决策周期。在 `observe` 模式下，随机比较 1000、500、250 ms 原始采样间隔。用 `300 → 1400 → 300` 与反向轨迹各重复两轮，每段 60 秒。
-- [ ] 记录 Agent 与 Collector 的 CPU 开销、实际采样间隔分布、缺窗率、负载变化后首次有效响应时间和稳态建议变化率。阶段边界仅供评测端使用。用[同一观察日志](Agent/Model/docs/OUTCOMES.md#一份观察日志对照多组映射参数)比较映射设置，减少重复负载实验。
+本机已有 `bench/overnight/showcase.n3Km3Qr6-review/review.md` 和 `requests_by_phase.csv`。以下命令使用新目录重算，不写回原始记录。
 
-**验收**　给出同轨迹配对结果和间隔选择依据。历史 1 秒日志无法还原更短采样。若缩短间隔没有稳定收益，保留 1000 ms。
+```bash
+python3 -S -m Tests.review_candidate bench/overnight/showcase.n3Km3Qr6 \
+  --candidate Agent/Model/results/night1.wXmuQLQn/dual-rc1 \
+  --output bench/overnight/showcase.n3Km3Qr6-recheck
+```
 
-## 3. 标定真实切换代价，验证平滑参数
-
-入口：[决策循环](Agent/Model/Switcher/online.py)、[映射参数](Agent/Model/Switcher/mapping.py)、[定时切换代价](Tests/STAGED.md#定时切换代价)、[回切开发轨迹](Tests/STAGED.md#回切开发轨迹)。
-
-- [ ] 先测 `default ↔ scx_lavd` 两个方向。低压、高压各做三组随机配对，保持连续负载和相同前缀，在相同时点比较 A→A 与 A→B。补充稳态 B 对照，区分长期策略收益和切换期间的额外损失。按影子建议频率补测 Rusty 相关方向。
-- [ ] 在动作后 5、15、30、60 秒核对累计前台达标时间与后台事件数。按方向估算 `front_loss_s` 和 `back_loss_s`，保留原始证据。只有整场 p99 或调度器启动耗时时，将对应代价标为未测，不能据此填入 `switch_costs`。
-- [ ] 用动态开发轨迹逐项复核平滑强度、确认次数、驻留时间和净收益门槛。按[静态回放](Agent/Model/docs/DRIFT.md#映射参数的单项对照)优先验证森林提高前台门槛后能否少切且不丢达标轮。另用 [0.02 前台容差](Agent/Model/docs/DRIFT.md#后台提速与前台风险)做影子对照，检查 SCX 返回 default 后的后台进度和往返风险。记录误切次数、首次切换延迟、应返回时的成功率和返回耗时。单独记录没有切换机会的场次。
-
-**验收**　交给协作者的[自动对照框架](Tests/competition/README.md)使用冻结配置复测。报告相对默认及最佳单一固定策略的前台达标率差、共同达标时的后台吞吐变化、技术缺测与恢复失败。保留首窗和切换期间的损失，分开呈现静态回放与真实闭环成绩。
+开发记录、模型、日志及本机配置留在忽略目录。保留 Tests 及 tests 源码。修改运行策略或评测规则时创建新候选，旧快照保持可复现。

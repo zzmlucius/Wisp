@@ -192,7 +192,7 @@ def guest_run(plan, focus, check_capacity=False):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['status', 'fetch', 'capacity', *PLANS])
-    parser.add_argument('run', nargs='?', help='首晚目录名，取回时也支持 next.XXXXXXXX 或 capacity.XXXXXXXX')
+    parser.add_argument('run', nargs='?', help='首晚目录名，取回时也支持 next、capacity、calibration 或 showcase 归档')
     parser.add_argument('--focus', nargs='+', help='选择首晚报告推荐的细测中心')
     parser.add_argument('--preview', action='store_true', help='仅预览，不连接虚拟机')
     parser.add_argument('--check-capacity', action='store_true', help='正式队列前对照首晚纯后台速度')
@@ -204,10 +204,11 @@ def main(argv=None):
         if args.run or args.preview or args.focus:
             parser.error('status 不需要额外参数')
         command = f'''cd {REMOTE} || exit 1
-for d in night1.*/output next.*/output; do
+for d in night1.*/output next.*/output calibration.*/output showcase.*/output; do
     test -f "$d/status.json" || continue
     echo "=== $d ==="
     cat "$d/status.json"
+    test ! -f "$d/delivery.json" || cat "$d/delivery.json"
     test ! -f "$d/summary.txt" || tail -n 4 "$d/summary.txt"
     echo "取回命令  python3 Tests/after_night1.py fetch ${{d%/output}}"
 done
@@ -219,7 +220,7 @@ for d in capacity.????????; do
 done'''
         return subprocess.call([*SSH, '--', guest, command])
     if args.action == 'fetch':
-        if args.preview or args.focus or not re.fullmatch(r'(night1|next|capacity)\.[a-zA-Z0-9_]{8}', args.run or ''):
+        if args.preview or args.focus or not re.fullmatch(r'(night1|next|capacity|calibration|showcase)\.[a-zA-Z0-9_]{8}', args.run or ''):
             parser.error('fetch 需要 status 中列出的完整目录名')
         dest = ROOT / 'bench/overnight' / args.run
         if dest.exists():
@@ -227,7 +228,10 @@ done'''
         dest.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
             folder = args.run if args.run.startswith('capacity.') else f'{args.run}/output'
-            code = subprocess.call(['scp', '-r', '--', f'{guest}:{REMOTE}/{folder}', tmp])
+            socket = os.environ.get('WISP_SSH_CONTROL')
+            options = (['-B', '-o', f'ControlPath={socket}', '-o', 'ConnectTimeout=15',
+                        '-o', 'ServerAliveInterval=30', '-o', 'ServerAliveCountMax=6'] if socket else [])
+            code = subprocess.call(['scp', *options, '-r', '--', f'{guest}:{REMOTE}/{folder}', tmp])
             if code:
                 return code
             (Path(tmp) / Path(folder).name).rename(dest)

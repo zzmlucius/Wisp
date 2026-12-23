@@ -2,6 +2,8 @@
 
 实验把 Agent 与四个固定策略放到相同的负载轨迹上。固定策略包括 `default`、`scx_lavd`、`scx_bpfland` 和 `scx_rusty`，都关闭 Agent 的采集和推理。只在 `auto` 场启动 Agent，跨段保留决策状态。前台用 schbench，后台用 sysbench CPU。详见[协作者的联调记录和中断测试](VALIDATION.md)。
 
+已运行一键标定时，直接按 [Fedora 闭环入口](../CLOSED_LOOP.md#从-fedora-接着运行闭环)启动。默认先运行 1 轮，约 50 分钟。启动器使用标定得到的采集间隔、冻结模型和相同的负载点，核验快照并自动取回报告。下文保留独立模拟与来宾手动运行方式。
+
 ## 先看模拟报告
 
 从仓库根目录执行。以下命令使用 Python 标准库，既不加载模型，也不切换调度器。输出目录须为新目录。
@@ -26,7 +28,7 @@ python3 -m unittest Tests.competition.test_portable
 
 ## 选择负载点
 
-`showcase --points 14/4/650 8/14/300` 依次指定 A、B，格式为前台工作线程数/后台线程数/目标 RPS。示例只演示接口。比赛实测先用相同硬件上的独立开发时段确认两个点，建议 A 为 default 稳定达标且有保持价值的点，B 为 default 未达标且同一 SCX 在重复时段都能达标的点。最好在 A 上还能观察返回 default 的机会。未找到分歧时如实报告缺少切换机会。事先选定配置、轮次、种子和模型。挑选过的场景仅验证闭环行为，另留独立盲测检验泛化。
+`showcase --points 14/4/650 4/14/300` 依次指定 A、B，格式为前台工作线程数/后台线程数/目标 RPS。这两个点来自[双时段开发对照](../CLOSED_LOOP.md)，可用于验证同一来宾上的保持和切换。比赛实测先用相同硬件上的独立开发时段确认两个点，建议 A 为 default 稳定达标且有保持价值的点，B 为 default 未达标且同一 SCX 在重复时段都能达标的点。最好在 A 上还能观察返回 default 的机会。未找到分歧时如实报告缺少切换机会。事先选定配置、轮次、种子和模型。挑选过的场景仅验证闭环行为，另留独立盲测检验泛化。
 
 ## 在专用 openEuler 来宾运行
 
@@ -48,7 +50,7 @@ systemd-run --quiet --wait --pty --collect \
   -p User=wisp -p Delegate=yes -p DelegateSubgroup=manager \
   --working-directory=/opt/Wisp --setenv=PATH=/usr/local/bin:/usr/sbin:/usr/bin \
   /opt/Wisp/.venv/bin/python -m Tests.competition run --profile showcase \
-  --rounds 3 --seed 618 --points 14/4/650 8/14/300 \
+  --rounds 3 --seed 618 --points 14/4/650 4/14/300 \
   --model results/final-policy --output results/final --allow-switch
 ```
 

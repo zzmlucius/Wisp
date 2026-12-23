@@ -8,7 +8,7 @@ from .plan import FIXED, directory, read
 NS = 10**9
 
 
-def changes(events, expected):
+def changes(events, expected, *, require_clocks=False):
     policy, previous = "default", 0
     switches = []
     for event in events:
@@ -22,6 +22,11 @@ def changes(events, expected):
             if (type(end) is not int or end < start or after not in FIXED or
                     after == policy or after != event["predicted_policy"]):
                 raise ValueError("切换确认异常")
+            if require_clocks or "action_started_ns" in event or "first_observed_ns" in event:
+                request, seen = event.get("action_started_ns"), event.get("first_observed_ns")
+                if (type(request) is not int or type(seen) is not int
+                        or not start <= request <= seen <= end):
+                    raise ValueError("发起、首次观测与稳定确认时钟不完整或乱序")
             switches.append((start, end, after))
             policy, previous = after, end
         elif after != policy:
@@ -113,7 +118,8 @@ def analyze(root, plan, rows):
                                   for e in events)
                 if valid_count != trial["decisions"]:
                     raise ValueError("有效决策次数与原始日志不一致")
-            switches = changes(events, trial["switches"])
+            switches = changes(events, trial["switches"], require_clocks="candidate" in plan)
+            clocks = {e["confirmed_ns"]: e for e in events if e["action"] == "switched"}
             periods = boundaries(folder, len(block["rates"]))
         except (OSError, KeyError, TypeError, ValueError) as exc:
             errors.append(dict(block=block["id"], error=str(exc)))
@@ -125,6 +131,13 @@ def analyze(root, plan, rows):
             if block.get("scenario") and row["status"] == "ok":
                 valid = [e for e in events if start <= e["evaluated_ns"] < end and
                          e["action"] != "discard" and e.get("predicted_policy") is not None]
+                for action in row["actions"]:
+                    stamp = start + round(action["confirmed_s"] * NS)
+                    event = clocks[stamp]
+                    if "first_observed_ns" in event:
+                        action.update(request_s=(event["action_started_ns"] - start)/NS,
+                                      observed_s=(event["first_observed_ns"] - start)/NS,
+                                      history_s=event.get("history_s"))
                 row["valid_decisions"] = len(valid)
                 row["supported_decisions"] = sum(e.get("estimate_source") != "unsupported" for e in valid)
                 if not valid:

@@ -144,7 +144,35 @@ class AdapterTests(unittest.TestCase):
                 self.assertEqual([(r["target_rps"], r["back_threads"], r["front_workers"]) for r in rows
                                   if r["block"] == b["id"] and r["mode"] == mode], list(plan.phase_settings(b)))
 
-    def mock_cli(self, profile, cpus, policy=None):
+    def test_calibrated_run_verifies_the_live_clock_mapping_and_policy_per_trial(self):
+        from Agent.Model.features import observation_contract
+        from Agent.Model.policy import RuntimePolicy
+        predictor = SimpleNamespace(model_name='fixture', schema=dict(
+            task='outcomes', observation=observation_contract(profile='pressure')))
+        policy = RuntimePolicy(predictor, live.MappingConfig(confirmations=3), 500,
+                               self.root / 'snapshot/model', 'snapshot-id')
+        binding = dict(id='calibration-id', source_policy_id='original', policy_id=policy.policy_id,
+                       points=plan.EXAMPLE_POINTS, sample_interval_ms=500)
+        with patch('Tests.competition.selection.selected', return_value=binding):
+            output = self.mock_cli('showcase', 14, policy=policy, calibrated=True)
+        self.assertEqual(plan.read(output / 'status.json')['status'], 'completed')
+        summary = plan.read(output / 'report.json')
+        self.assertEqual((summary['calibration'], summary['common']), (binding, 24))
+        folder = output / 'block-01/auto'
+        for name, changes in [('workload-meta', {'interval_ns': 250000000}),
+                              ('trajectory', {'policy_id': 'other'}), ('trajectory', {'mapping': {}})]:
+            path = folder / (name + '.json')
+            original = plan.read(path)
+            plan.save(path, {**original, **changes})
+            with redirect_stdout(StringIO()):
+                self.assertEqual(main(['report', str(output)]), 1)
+            summary = plan.read(output / 'report.json')
+            self.assertEqual(len(summary['failed_trials']), 1)
+            self.assertLess(summary['common'], 24)
+            self.assertEqual(summary['missing']['default'], 0)
+            plan.save(path, original)
+
+    def mock_cli(self, profile, cpus, policy=None, calibrated=False):
         config = Path(__file__).resolve().parents[1] / 'docs/openeuler-sp3-wisp618/mixtest.vm.json'
         cfg = plan.read(config)
         cfg['cpus'] = list(range(cpus))
@@ -161,6 +189,11 @@ class AdapterTests(unittest.TestCase):
                 self.assertIs(args[1], policy.predictor)
                 self.assertEqual(args[3].mapping, policy.mapping)
                 self.assertEqual(args[6]['sample_interval_s'], policy.interval_ms/1000)
+                if calibrated:
+                    from dataclasses import asdict
+                    plan.save(args[2] / 'trajectory.json', dict(mode='auto', policy_id=policy.policy_id,
+                                                               mapping=asdict(policy.mapping)))
+                    plan.save(args[2] / 'workload-meta.json', dict(interval_ns=policy.interval_ms * 10**6))
             phases = 0
             while keep_running():
                 phases += 1
@@ -188,7 +221,7 @@ class AdapterTests(unittest.TestCase):
             stack.enter_context(redirect_stdout(StringIO()))
             selection = ['--mock']
             if policy:
-                selection = ['--model', str(policy.directory.parent)]
+                selection = ['--calibrated' if calibrated else '--model', str(policy.directory.parent)]
                 stack.enter_context(patch.object(live, 'load_runtime', return_value=policy))
             self.assertEqual(main(['run', '--profile', profile, '--config', str(config), *selection, '--allow-switch',
                                    '--output', str(output)]), 0)

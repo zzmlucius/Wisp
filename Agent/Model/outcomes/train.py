@@ -10,7 +10,7 @@ import sklearn
 
 from ..data.records import write_csv
 from ..features import FEATURE_PROFILES, read_json, write_json
-from ..predictor import PolicyPredictor
+from ..predictor import PRESSURE_FORMAT, PolicyPredictor
 from ..Switcher.mapping import MappingConfig
 from .calibration import fit_calibration
 from .dataset import load_examples
@@ -20,13 +20,39 @@ from .replay import expand_training, load_traces, training_windows
 from .validation import export, matched_windows, report_for, round_throughputs, score, summary, validate
 
 
+def save_estimator(output, model, name, rows, obs, env, *, view, features, archive_ids, window_info,
+                   train_since=None):
+    """Write the same inference contract for grouped training and local development studies."""
+    portable = name == "local-pressure" and not hasattr(model, "calibration") and not hasattr(model, "pressure_tails")
+    if portable:
+        write_json(output / "model.json", model.to_portable())
+    else:
+        joblib.dump(model, output / "model.joblib")
+    write_json(output / "feature_schema.json", dict(task="outcomes", version=1, observation=obs))
+    backend = getattr(model, "backend", None)
+    backend_version = import_module(backend).__version__ if backend in ("xgboost", "lightgbm") else None
+    write_json(output / "model_metadata.json", dict(
+        **({"serialization": PRESSURE_FORMAT} if portable else {}),
+        backend_version=backend_version,
+        train_since=train_since, archive_config_ids=archive_ids, training_windows=window_info,
+        pressure_tail=hasattr(model, "pressure_tails"), training_config_ids=sorted({r.config_id for r in rows}),
+        calibration=asdict(model.calibration) if hasattr(model, "calibration") else None,
+        tail_evidence={p: asdict(tail) for p, tail in getattr(model, "pressure_tails", {}).items()},
+        task="outcomes", model_name=name, scikit_learn_version=sklearn.__version__, environment=env,
+        view=view, features=features, training_rows=len(rows), training_configs=len({r.config_id for r in rows}),
+        comparable_targets=sum(len(r.targets) for r in rows)))
+    loaded = PolicyPredictor.load(output)
+    if score(loaded.model, rows) != score(model, rows):
+        raise RuntimeError("Reloaded model changed outcome estimates")
+
+
 def train(dataset, output, name="outcome-forest", view="main", features="pressure", period_split=None,
           mapping=MappingConfig(), *, group_checks=(), replay_archive=None, pressure_tail=False,
           calibrate=False, train_since=None, train_windows=1):
     dataset, output = dataset.resolve(), output.resolve()
     if output.is_relative_to(dataset) or dataset.is_relative_to(output):
         raise ValueError("Choose separate dataset and model directories")
-    if name == "pressure-lookup" and features != "pressure":
+    if name in ("pressure-lookup", "local-pressure") and features != "pressure":
         raise ValueError("Pressure lookup only uses pressure features")
     if pressure_tail and (view, features) != ("main", "pressure"):
         raise ValueError("Pressure tail requires --view main --features pressure")
@@ -106,22 +132,8 @@ def train(dataset, output, name="outcome-forest", view="main", features="pressur
                     for r in rows for index, (_, (start, end)) in enumerate(selected[r.run_id], 1)]
         window_info.update(windows=len(manifest), manifest="training_windows.csv")
         write_csv(output / window_info["manifest"], list(manifest[0]), manifest)
-    joblib.dump(model, output / "model.joblib")
-    write_json(output / "feature_schema.json", dict(task="outcomes", version=1, observation=obs))
-    backend = getattr(model, "backend", None)
-    backend_version = import_module(backend).__version__ if backend in ("xgboost", "lightgbm") else None
-    write_json(output / "model_metadata.json", dict(
-        backend_version=backend_version,
-        train_since=train_since, archive_config_ids=archive_ids, training_windows=window_info,
-        pressure_tail=pressure_tail, training_config_ids=sorted({r.config_id for r in rows}),
-        calibration=asdict(model.calibration) if calibrate else None,
-        tail_evidence={p: asdict(tail) for p, tail in getattr(model, "pressure_tails", {}).items()},
-        task="outcomes", model_name=name, scikit_learn_version=sklearn.__version__, environment=env,
-        view=view, features=features, training_rows=len(rows), training_configs=len({r.config_id for r in rows}),
-        comparable_targets=sum(len(r.targets) for r in rows)))
-    loaded = PolicyPredictor.load(output)
-    if score(loaded.model, rows) != score(model, rows):
-        raise RuntimeError("Reloaded model changed outcome estimates")
+    save_estimator(output, model, name, rows, obs, env, view=view, features=features,
+                   archive_ids=archive_ids, window_info=window_info, train_since=train_since)
     for tables in exports:
         export(output, *tables)
     write_json(output / "validation.json", dict(

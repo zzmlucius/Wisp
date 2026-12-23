@@ -10,8 +10,14 @@ MODES = (*FIXED, 'auto')
 RETURN_THREADS = [[14, 4, 14], [4, 14, 4]]
 PROFILES = {'smoke': [[800]], 'full': [[300, 1400, 300], [1400, 300, 1400]],
             'return': [[1050] * len(t) for t in RETURN_THREADS], 'showcase': []}
-EXAMPLE_POINTS = ['14/4/650', '8/14/300']
+EXAMPLE_POINTS = ['14/4/650', '4/14/300']
 SCENARIOS = {'A': '稳定 A', 'B': '稳定 B', 'ABA': 'A → B → A', 'BAB': 'B → A → B'}
+
+
+def scenario_names(points):
+    if points and len(points) == 3:
+        return {**SCENARIOS, 'C': '稳定 C', 'ACA': 'A → C → A'}
+    return SCENARIOS
 
 
 def parse_point(text):
@@ -24,16 +30,16 @@ def parse_point(text):
 
 
 def scenario_track(points, scenario):
-    if len(points) != 2 or points[0] == points[1]:
-        raise ValueError('需要两个不同的负载点 A 和 B')
-    settings = dict(zip('AB', map(parse_point, points), strict=True))
+    if len(points) not in (2, 3) or len(set(points)) != len(points):
+        raise ValueError('需要互不相同的负载点')
+    settings = dict(zip('ABC'[:len(points)], map(parse_point, points), strict=True))
     rates, back, front = zip(*(settings[key] for key in scenario))
     return dict(scenario=scenario, rates=list(rates), back_threads=list(back), front_workers=list(front))
 
 
 def trajectories(profile, points=None):
     if profile == 'showcase':
-        for scenario in SCENARIOS:
+        for scenario in scenario_names(points):
             yield scenario_track(EXAMPLE_POINTS if points is None else points, scenario)
         return
     if points is not None:
