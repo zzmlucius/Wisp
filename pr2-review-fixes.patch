@@ -1,0 +1,179 @@
+--- a/Agent/Model/Switcher/online_demo.py
++++ b/Agent/Model/Switcher/online_demo.py
+@@ -1,4 +1,4 @@
+-'''Wisp 6389eee: short integration experiment; run from the Wisp root.'''
++'''Online decision loop and short integration experiment for Wisp.'''
+ import argparse
+ import csv
+ import json
+@@ -87,6 +87,9 @@
+     return None
+ 
+ 
++MAX_WINDOW_AGE_NS = 1_500_000_000
++
++
+ class Gate:
+     '''Experimental rule: two consecutive fresh windows and 10 seconds of residence.'''
+     def __init__(self):
+@@ -112,14 +115,14 @@
+         start, end = prediction['window_start_ns'], prediction['window_end_ns']
+         reply.update(window_start_ns=start, window_end_ns=end)
+         if (not since <= start < end <= now
+-                or now - end > 1_500_000_000 or (self.last_end is not None and end <= self.last_end)):
++                or now - end > MAX_WINDOW_AGE_NS or (self.last_end is not None and end <= self.last_end)):
+             self.pending = None
+             return 'discard', reply
+         if target == current:
+-            self.pending = None
++            self.pending, self.last_end = None, end
+             return 'unchanged', reply
+         consecutive = (self.pending == target and self.last_end is not None
+-                       and end - self.last_end <= 1_500_000_000)
++                       and 500_000_000 <= end - self.last_end <= MAX_WINDOW_AGE_NS)
+         self.pending, self.last_end = target, end
+         if not consecutive:
+             return 'wait_second', reply
+@@ -130,19 +133,22 @@
+     gate = Gate()
+     hits = changes = 0
+     switcher.samples.clear()
++    window_size = observation_schema(predictor)['window']['samples']
+     with (folder / 'decisions.jsonl').open('x') as log:
+         for sample in rows(folder, predictor, alive):
+-            switcher.controller.verify(switcher.state)
+             before, old_state = switcher.policy, switcher.state.copy()
+             switcher.samples.append(sample)
+             since = max(start, switcher.confirmed_ns)
+             now = time.monotonic_ns()
+-            if sample.timestamp_monotonic_ns <= since or now - sample.timestamp_monotonic_ns > 1_500_000_000:
++            if not since < sample.timestamp_monotonic_ns <= now or now - sample.timestamp_monotonic_ns > MAX_WINDOW_AGE_NS:
+                 switcher.samples.clear()
+                 gate = Gate()
+                 continue
++            switcher.controller.verify(switcher.state)
+             try:
+-                pred = predictor.predict_policy(before, list(switcher.samples), bounds=(since, now))
++                # A broken latest window must not replay an older recommendation.
++                samples = list(switcher.samples)[-window_size:]
++                pred = predictor.predict_policy(before, samples, bounds=(since, now))
+             except Exception as exc:
+                 pred = dict(predicted_policy=None, reason='prediction_error: ' + str(exc))
+             after_prediction = time.monotonic_ns()
+@@ -152,7 +158,7 @@
+                 if mode == 'observe':
+                     action = 'would_switch'
+                 elif alive():
+-                    action = switcher.apply(pred)
++                    action = switcher.apply(pred, expires_ns=pred['window_end_ns'] + MAX_WINDOW_AGE_NS)
+                     changes += int(action == 'switched')
+                     gate = Gate()
+                 else:
+@@ -311,9 +317,12 @@
+     parser.add_argument('--model', type=Path, help='Trusted Wisp model directory; required for prediction')
+     parser.add_argument('--config', type=Path, default=Path('Bench/Mixbench/mixtest.json'))
+     parser.add_argument('--rps', type=int, nargs='+', default=[250])
++    parser.add_argument('--allow-switch', action='store_true', help='Allow real kernel changes')
+     args = parser.parse_args()
+     if hasattr(os, 'getuid') and os.getuid() == 0:
+         parser.error('Run the model and workloads as an ordinary user')
++    if (args.mode == 'auto' or args.mode in POLICIES[1:]) and not args.allow_switch:
++        parser.error('Changing the kernel scheduler requires --allow-switch')
+     if args.mode == 'replay' and not args.attempt:
+         parser.error('replay requires --attempt')
+     predictor = None
+--- a/tests/test_online_agent.py
++++ b/tests/test_online_agent.py
+@@ -79,16 +79,38 @@
+             agent.main(mock=self.predictor)
+         self.assertEqual(caught.exception.code, 2)
+ 
+-    def simulate(self, mode):
++    def test_experiment_also_requires_switch_opt_in(self):
++        for mode in ('auto', *self.predictor.targets[:-1]):
++            with self.subTest(mode=mode), patch('sys.argv', ['online_demo', mode]), \
++                    redirect_stderr(StringIO()) as output, self.assertRaises(SystemExit):
++                online_demo.main()
++            self.assertIn('--allow-switch', output.getvalue())
++
++    def simulate(self, mode, *, stall_on_tick=None, bad_tick=None):
+         controller = Controller()
+         clock = SimpleNamespace(now=NS)
+         clock.monotonic_ns = lambda: clock.now
+         def stream(*args):
+             for second in range(2, 54):
+                 clock.now = second * NS
+-                yield sample(self.predictor, second)
++                tick = sample(self.predictor, second)
++                if second == bad_tick:
++                    tick = Sample(tick.timestamp_monotonic_ns, tick.dt_s, {}, {})
++                yield tick
+         with patch.object(online_demo, 'time', clock), patch.object(online_demo, 'rows', stream), \
+                 patch.object(switcher, 'monotonic_ns', clock.monotonic_ns), redirect_stdout(StringIO()):
++            verify = controller.verify
++
++            def slow_verify(state):
++                verify(state)
++                if stall_on_tick is not None and clock.now == stall_on_tick * NS:
++                    # On this tick, delay the second check, immediately before a switch.
++                    if slow_verify.seen:
++                        clock.now += 2 * NS
++                    slow_verify.seen = True
++
++            slow_verify.seen = False
++            controller.verify = slow_verify
+             sw = switcher.Switcher(controller, self.out / 'scheduler.log')
+             agent.decide_online(self.out, self.predictor, sw, lambda: True, mode, NS)
+         events = [json.loads(line) for line in (self.out / 'decisions.jsonl').read_text().splitlines()]
+@@ -166,6 +188,19 @@
+                 period = event['decision_ns']
+         self.assertEqual(events[-1]['action'], 'unchanged')
+         self.assertEqual(controller.state['state'], 'disabled')
++
++    def test_rechecks_expiration_after_kernel_verification(self):
++        controller, events = self.simulate('auto', stall_on_tick=11)
++        delayed = next(event for event in events if event['decision_ns'] == 11*NS)
++        self.assertEqual(delayed['action'], 'expired')
++        self.assertEqual(delayed['kernel'], delayed['before_kernel'])
++        self.assertIn('scx_lavd', controller.changed)
++
++    def test_unusable_latest_sample_does_not_replay_older_window(self):
++        _, events = self.simulate('auto', bad_tick=8)
++        result = next(event for event in events if event['sample_ns'] == 8*NS)
++        self.assertEqual(result['action'], 'no_recommendation')
++        self.assertIsNone(result['predicted_policy'])
+ 
+     def test_collector_early_exit_stops_and_reports(self):
+         col = Mock()
+--- a/tests/test_online_demo.py
++++ b/tests/test_online_demo.py
+@@ -49,6 +49,7 @@
+         self.assertEqual(observe(14, 'scx_rusty'), 'wait_second')
+         self.assertEqual(observe(15, 'scx_rusty'), 'ready')
+         self.assertEqual(observe(16, 'default'), 'unchanged')
++        self.assertEqual(observe(16), 'discard')
+         self.assertEqual(observe(17, delay=2*10**9), 'discard')
+ 
+     def test_pairing(self):
+--- a/Agent/Model/Switcher/switcher.py
++++ b/Agent/Model/Switcher/switcher.py
+@@ -75,7 +75,7 @@
+ 
+         return self.apply(prediction)
+ 
+-    def apply(self, prediction):
++    def apply(self, prediction, *, expires_ns=None):
+         # Recheck the kernel after prediction, immediately before acting.
+         if not self._still_current():
+             return "stale"
+@@ -101,6 +101,10 @@
+         if target == self.policy:
+             return "unchanged"
+ 
++        # Verification above can block while the scheduler supervisor responds.
++        if expires_ns is not None and monotonic_ns() > expires_ns:
++            return "expired"
++
+         try:
+             if self.controller.active:
+                 unexpected = self.controller.stop()

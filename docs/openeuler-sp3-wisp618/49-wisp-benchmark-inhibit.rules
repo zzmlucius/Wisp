@@ -1,0 +1,7 @@
+polkit.addRule(function(action, subject) {
+    if (subject.user === "wisp" &&
+        (action.id === "org.freedesktop.login1.inhibit-block-sleep" ||
+         action.id === "org.freedesktop.login1.inhibit-block-idle")) {
+        return polkit.Result.YES;
+    }
+});

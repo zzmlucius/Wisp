@@ -1,0 +1,59 @@
+# Python caches
+__pycache__/
+*.pyc
+
+# Local test runner caches and coverage reports
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Generated benchmark sources, builds and records
+bench/
+results/
+snapshots/
+snapshot.json
+summary.csv
+samples.csv
+workload.csv
+workload-meta.json
+workload-status.jsonl
+finegrain-workload.csv
+finegrain-workload-meta.json
+finegrain-workload-status.jsonl
+
+# Exported test results and local measurement logs
+/TestData/*
+!/TestData/catalog.json
+/TestData.zip
+/night1.*/
+/output/queues/
+/output/check/
+/output/status.json
+/output/summary.txt
+logs/
+*.log
+*.log.[0-9]*
+!**/tests/fixtures/**/*.log
+/SUM/
+/daily_log/
+
+# Local benchmark settings and copies saved with runs
+compiletest.json
+hacktest.json
+mixtest.json
+schtest.json
+*.input.json
+
+# Only the project landing page is maintained as Markdown in Git.
+*.[mM][dD]
+!/README.md
+
+# Local build products and development environments
+.venv/
+*.o
+*.a
+*.so
+*.so.*
+/Tests/Bench/Compile/**/builds/
+/Tests/Bench/Mixbench/mixtest.vm.json

@@ -1,0 +1,486 @@
+{
+  "format": "wisp-release-v1",
+  "reference": {
+    "archive": "TestData/overnight/showcase.HtuaMBi6",
+    "started_utc": "2026-12-26T10:40:20.117036+00:00",
+    "finished_utc": "2026-12-26T21:22:03.634516+00:00",
+    "status": "completed",
+    "complete": false,
+    "coverage": {
+      "unseen": {
+        "assessment": "证据不完整，结果仅作诊断。",
+        "logged_switches": 15,
+        "in_window_switches": 13,
+        "boundary_phases": [
+          {
+            "block": 9,
+            "phase": 1,
+            "scenario": "C"
+          },
+          {
+            "block": 17,
+            "phase": 1,
+            "scenario": "C"
+          }
+        ]
+      },
+      "transfer": {
+        "assessment": "三轮整段达标数相对 default 相差 +8 段，相对全程最佳固定策略相差 -4 段。",
+        "logged_switches": 13,
+        "in_window_switches": 13,
+        "boundary_phases": []
+      }
+    },
+    "interpretation": "仅 transfer 通过。unseen 两次跨界，两组合计仅供诊断。复用原版负载点。",
+    "freeze": {
+      "execution_id": "a24bd65771067733737103a365fc6774e3dece7d8b3c74ff71510b628c31d1db",
+      "policy_id": "199112d1b0e9c75dc7803049772161556e3acad34d442447e83dba21a98fdcd4",
+      "kernel": "6.18.66-wisp618",
+      "schedulers": {
+        "scx_lavd": {
+          "preload_commit": "c8ab7bd73b98702e6c49264c774e1b8d48a75886",
+          "effective_args": [],
+          "preload_sha256": "94432cc54df7dd806dac1fd53b130d73a229dd271254351a87e5bcc8042dee49",
+          "fixed_sha256": "49889c8925ce3373fc50c3560feddb72d61e858004408e205d3190d0dd61ddb6"
+        },
+        "scx_rusty": {
+          "preload_commit": "c8ab7bd73b98702e6c49264c774e1b8d48a75886",
+          "effective_args": [],
+          "preload_sha256": "3365626f075de76e255336bf757d2a97103993c4e395f40eab4bbb26bb3416f4",
+          "fixed_sha256": "afc958f880588a4f13b213ca97dd43b814332b90048f28199623d17ae8c0cfd7"
+        },
+        "scx_bpfland": {
+          "preload_commit": "e7b3a219617472cf78880ac424714e52c932db61",
+          "effective_args": [
+            "--primary-domain",
+            "all"
+          ],
+          "preload_sha256": "45c34d78a79781cc2d69fd8a71034d3b69ef4b25aeab1a364e4b8c493f657125",
+          "fixed_sha256": "a6db9743fa48b541d105ec56938fc2f6d75cf8f344ae7ea5992430db98b2de37",
+          "compatibility": "6.18.66-wisp618 切换后可能保留 dsq_vtime。Bpfland 使用 e7b3a21 的 task storage，禁用会将残留值解释为 Arena 地址的 c8ab7bd 实现。两个版本均显示 1.1.4。"
+        }
+      },
+      "plans": {
+        "unseen": "edce9734c5ce0443e53db62826e78bc8e8b8dbd2af567a297246f71e30cadec0",
+        "transfer": "096a513ec75c23bb54463e60fc0712b5c2451a4c9650d5073daf70e93ce24a4a"
+      }
+    },
+    "original_manifests_sha256": {
+      "freeze.json": "67a33c17ba00615008cc17d6c9b91cadc20b8c255e198a7433888a69c4d61296",
+      "artifacts.json": "0b8e91b51c200928e3db706175f368e271c8d43012017115b54a398c4793e21e",
+      "execution.json": "66e5791b03dbe52d50116fea546303922b94aaf62350f0ec63eafecb6801778f",
+      "summary.json": "703743467d74400667a472348720948c01e91d71fda165c2f1733d29214b09c4",
+      "machine.json": "c5c6471984586ffff615f227ebfee2d6b9aecbf2d84880ab9fa11a7c2d3ae236"
+    }
+  },
+  "host": {
+    "os": "Fedora 44 x86_64",
+    "kernel": "7.3.9-200.fc44.x86_64",
+    "intel_lpmd": "intel-lpmd-0.1.1-2.fc44.x86_64",
+    "cpu_groups": {
+      "cpu_core": "0-3",
+      "cpu_atom": "4-11",
+      "cpu_lowpower": "12-13"
+    },
+    "cpu": "Intel Core Ultra 5 225H",
+    "tuned_profile": "balanced",
+    "ac_online": true,
+    "power_records": 7692,
+    "virtualization": "GNOME Boxes 50.0 / QEMU 10.2.2 / libvirt 12.0.0 / KVM",
+    "machine": "pc-i440fx-10.2",
+    "firmware": "BIOS",
+    "cpu_mode": "host-passthrough",
+    "sockets": 1,
+    "cores": 14,
+    "threads_per_core": 1,
+    "ram_gib": 16,
+    "virtual_disk_gib": 40,
+    "scx_build_reference": "Clang 22.1.8, GCC 16.2.1, binutils 2.46.1, guest glibc 2.38 sysroot",
+    "fixed_rust_cargo": {
+      "scx_lavd": "1.99.1",
+      "scx_rusty": "1.99.1",
+      "scx_bpfland": "1.100.0"
+    },
+    "preload_build_reference": "原预加载程序按 reference.freeze.schedulers 中各自的 SHA-256 区分。仅凭固定版工具链不能认定重编译后的程序与原批次一致。"
+  },
+  "guest": {
+    "os": "openEuler 24.03 LTS-SP3 x86_64",
+    "cpus": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+    ],
+    "python": "3.11.6",
+    "user": "wisp",
+    "rpm_reference": "docs/openeuler-sp3-wisp618/guest-rpm-versions.txt",
+    "rpm_reference_date": "2026-12-05",
+    "kernel_build": "GCC 12.3.1-111.oe2403sp3, binutils 2.41, make 4.4.1, pahole 1.28, dracut 059-18.oe2403sp3",
+    "systemd": "255-50.oe2403sp3",
+    "delegation": [
+      "Delegate=yes",
+      "DelegateSubgroup=manager",
+      "KillMode=mixed"
+    ],
+    "inhibit_rule": "docs/openeuler-sp3-wisp618/49-wisp-benchmark-inhibit.rules",
+    "python_flags": [
+      "-s",
+      "-u"
+    ],
+    "require_system_gi": true
+  },
+  "kernel": {
+    "release": "6.18.66-wisp618",
+    "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.66.tar.xz",
+    "tar_sha256": "ec20b4abccab56c0656ae93aa869d650b3436edb6a88cf557b66fb44911811a9",
+    "source_patches": [],
+    "config": "docs/openeuler-sp3-wisp618/kernel-6.18.66-wisp618.config",
+    "flags": [
+      "cgroup_no_v1=all",
+      "systemd.unified_cgroup_hierarchy=1",
+      "psi=1"
+    ],
+    "config_keys": [
+      "CONFIG_LOCALVERSION=\"-wisp618\"",
+      "CONFIG_HZ=1000",
+      "CONFIG_SCHED_CLASS_EXT=y",
+      "CONFIG_BPF_SYSCALL=y",
+      "CONFIG_BPF_JIT=y",
+      "CONFIG_CGROUP_BPF=y",
+      "CONFIG_DEBUG_INFO_BTF=y",
+      "CONFIG_PSI=y",
+      "CONFIG_PSI_DEFAULT_DISABLED=y"
+    ],
+    "reference_vmlinuz_sha256": "c8660d4573b6227c5235344f214d8c408c1523166732970ad0dbcfe9027b178f",
+    "reference_initramfs_sha256": "ffb12f9fae2ab53d58248ce41a48a478cf8e4c95a7e69239413c4c998f42c023",
+    "port": "上游内核原始源码，使用完整配置和启动参数。wisp-vm.patch 是旧版 Wisp 的来宾适配记录，当前代码已集成，不应用到内核或本仓库。"
+  },
+  "tools": {
+    "scx": {
+      "repository": "https://github.com/sched-ext/scx.git",
+      "version": "1.1.4",
+      "pins": "Agent/Preload/four/scx.rev",
+      "build": "bash Agent/Preload/four/build.sh --with-fixed",
+      "target": "x86_64-unknown-linux-gnu",
+      "fixed": "固定提交的原始源码，版本、参数及两类二进制摘要见 reference.freeze.schedulers。",
+      "preload": "三个调度器的 main.rs 引入 wisp.rs，分离装载、待命、挂载和确认。Bpfland 初始化前设置 primary-domain all。",
+      "patches": [
+        "Agent/Preload/lavd.patch",
+        "Agent/Preload/four/bpfland.patch",
+        "Agent/Preload/four/rusty.patch"
+      ]
+    },
+    "schbench": {
+      "repository": "https://github.com/masoncl/schbench",
+      "commit": "24e32b8ef67cbafb0761aed68747d90a291767ae",
+      "source_sha256": "18720ce0a70b115f70fcae309ef9a70c98b005f6a7b0cdcf7a4fbf298b14795b",
+      "instrumented_source_sha256": "2653e58bd0e5bd0c4f6744287037634f55a34e38b071d6e3a24b08defd0b7d84",
+      "binary_sha256": "5f378cab3d6a6b7d6c79398bca81128979852b34eb527411c73dcd1d1cd1f132",
+      "instrumented_binary_sha256": "24c88a32509de864434899696d2561c07bc375ba144112e28f94bdc75ad2fd87",
+      "probe": "Tests/calibration/transition_probe.py",
+      "header": "Tests/calibration/transition_trace.h",
+      "changes": "从固定源码生成独立副本，在原直方图更新处追加单调时钟与请求延迟桶，退出后写出逐请求记录。"
+    },
+    "sysbench": {
+      "rpm": "sysbench-1.0.20-4.oe2403sp3",
+      "binary": "/usr/bin/sysbench",
+      "sha256": "cd8d39e26017090a19f211aaa5128e00ec7066a5782edb5ff88419706ec14072",
+      "source_patches": [],
+      "probe": "Tests/competition/sysbench_events.c",
+      "probe_sha256": "1a74aac57115fba83b2afcae842f7bbeb4901916f8b38332a05c9530bed7055f",
+      "changes": "仅为本批次 CPU 进程 LD_PRELOAD 探针，读取工作线程计时和完成计数，按共同窗口统计事件，核对原生总数。"
+    }
+  },
+  "model": {
+    "frozen": "Agent/Model/frozen/four.json",
+    "development": "Agent/Model/development/four.json",
+    "version": "four-pressure-v1",
+    "development_id": "af447b285856d2f1a76012af10bac4b831857db652ff59779d0c1523453857f0",
+    "matrix_id": "74cd4f2021f80159c3a3b2fccb863f43588eb36eb85b03ed18798cb3b300579c",
+    "costs": "Agent/Model/frozen/costs.json",
+    "banks": {
+      "boundary": {
+        "source": "night1.wXmuQLQn",
+        "mixed": 48,
+        "used": 48,
+        "configs": 6,
+        "directed_pairs": 144
+      },
+      "coarse": {
+        "source": "night1.Lz0E9F7Q",
+        "mixed": 248,
+        "used": 248,
+        "configs": 31,
+        "directed_pairs": 744
+      },
+      "historical": {
+        "source": "TestData",
+        "mixed": 1728,
+        "used": 988,
+        "configs": 103,
+        "directed_pairs": 2964
+      }
+    },
+    "training_inputs": [
+      "TestData/historical/round-results.csv",
+      "TestData/overnight/night1.Lz0E9F7Q",
+      "TestData/overnight/night1.wXmuQLQn"
+    ],
+    "features": [
+      "cpu_usage_mean",
+      "runnable_per_cpu",
+      "cpu_psi_some_pct",
+      "policy_default",
+      "policy_scx_lavd",
+      "policy_scx_bpfland",
+      "policy_scx_rusty"
+    ],
+    "sample_ms": 1000,
+    "runnable": {
+      "version": 1,
+      "interval_ms": 250,
+      "samples": 4,
+      "aggregation": "median_low"
+    },
+    "windows_s": [
+      2,
+      5
+    ],
+    "vote": {
+      "rule": "rescue-vote-v1",
+      "decay": 0.6,
+      "threshold": 0.5,
+      "minimum_mean": 0.65,
+      "ticks": 2
+    },
+    "mapping": {
+      "alpha": 0.4,
+      "residence_s": 30,
+      "pair_threshold": 0.65,
+      "min_configs": 3,
+      "front_margin": 0.1,
+      "max_harm": 0.1,
+      "min_both_pass": 0.8,
+      "min_gain": 0.05,
+      "horizon_s": 30,
+      "confirmations": 2,
+      "back_front_tolerance": 0.0
+    },
+    "collector": "make -C Agent/Collector WITH_BPF=0 all",
+    "collector_sha256": "c9d461f190048c4458e0a05dfe3d26d4fd35db7bf49bb45e95669c439ef1e61f"
+  },
+  "experiment": {
+    "protocol": "four-retest-v3",
+    "vm_config": "docs/openeuler-sp3-wisp618/mixtest.vm.json",
+    "config_id": "ed4c74d95b982e7c91a6d21f558804b173fd6e419d619ccbecc7e61d351b72db",
+    "tour": [
+      "default",
+      "scx_lavd",
+      "default",
+      "scx_bpfland",
+      "default",
+      "scx_rusty",
+      "scx_lavd",
+      "scx_bpfland",
+      "scx_lavd",
+      "scx_rusty",
+      "scx_bpfland",
+      "scx_rusty",
+      "default"
+    ],
+    "calibration_points": {
+      "steady": "4/8/300",
+      "background": "4/14/300",
+      "foreground": "14/4/650"
+    },
+    "calibration_seed": 618,
+    "calibration_runs": 144,
+    "calibration_schedule_id": "96694460b6c9a6ec03444f40cf7d2a6b64b720776220888fad4bbc69e0fccf18",
+    "calibration_cooldown_s": 5,
+    "calibration": "各点三轮 4×4，第 30 秒请求动作。后 30 秒按 5 秒窗统计前台，后台按完成事件计数。每方向取三轮中位并将负值截为零。",
+    "track_id": "b2c59a595c6902a9ed91d8c6c987cd0f2f6b48a4546b11bcbb149d819975ffa1",
+    "points": [
+      "11/5/540",
+      "5/13/320",
+      "7/9/360"
+    ],
+    "seed": 620,
+    "rounds": 3,
+    "locking": {
+      "unseen": true,
+      "transfer": false
+    },
+    "scenarios": [
+      "A",
+      "B",
+      "C",
+      "ABA",
+      "BAB",
+      "ACA"
+    ],
+    "arms": [
+      "default",
+      "scx_lavd",
+      "scx_bpfland",
+      "scx_rusty",
+      "auto"
+    ],
+    "runs": 180,
+    "phases": 360,
+    "window": {
+      "version": 1,
+      "run_s": 65,
+      "score_s": 60,
+      "origin": "max_exec_monotonic_ns",
+      "interval": "[start,end)",
+      "front": "completed_requests",
+      "back": "completed_events"
+    },
+    "cooldown_s": 15,
+    "latency_limit_us": 30000,
+    "rps_tolerance": 0.02,
+    "synchronization": {
+      "max_start_skew_s": 0.1,
+      "min_overlap_ratio": 0.99,
+      "max_native_overhead_s": 0.5
+    },
+    "scheduler_settle_s": 5,
+    "scheduler_timeout_s": 30
+  },
+  "checkout_sha256": {
+    "Agent/Collector/Indicator.def": "3a6c743850d5f771026b66c21459d8f8d7725cda5bfbdbb840415e4a9fb81591",
+    "Agent/Collector/Makefile": "32978af2407253fd657c916ab57268b864ac900bce54a4dc96cf22b49f3d2a24",
+    "Agent/Collector/Monitor.c": "4e56d02da617e4c1beb76e278ca44762fb6f485259f80ba1c0fd75bc70777576",
+    "Agent/Collector/MonitorLoop.c": "01ff1ddafe347e900a3de061e179275823799fd9a92e9a9fbe05199257f09956",
+    "Agent/Collector/Probe.c": "79742828ab44ebd04ea71a15b733aa292caeef485a8644235ee089b7fd24ddf5",
+    "Agent/Collector/collector.c": "0be5bb16f79cec9d136faa4bc189d8e702433e6ee9c1a83838da176bec050ef3",
+    "Agent/Collector/internal.h": "4c525527c9e29b011b38f4597d37733a885206bc7df2e2fd9498c8dbfc0a96a6",
+    "Agent/Collector/monitor.h": "2e0c74f34216f6289d75c64d31a0988218b91a0fb0e55cd923f71628c1ee852c",
+    "Agent/Collector/probe_data.h": "f0db2822c4403ac2bd4df2a0a6c1fc7798a4ab4693f4c989d37255f26259fb9c",
+    "Agent/Collector/snap.c": "30e45bab0832a1e6d9f8c943e82a65550515c9d1a1f865d96b6c0a737f7705f0",
+    "Agent/Model/data/evidence.py": "6a8921cea57eca163943ccf1c7f6bdffce8089a632d62a05df2c33fef3b9866e",
+    "Agent/Model/data/records.py": "1e9165e357c79b232c0608471921f2dfcc85ef40fb277f437fb1037152f620b8",
+    "Agent/Model/development/four.json": "ebe316c2992ee8410cedfe0574a208a11ad08377937d0e361882ded0ab3f1fea",
+    "Agent/Model/features.py": "43a0f536a2db399e827e8a5780f6265446ee70deb3a3990d5ab4ae6999fa14a0",
+    "Agent/Model/four.py": "a50c9f2fd1e1b01ba635e4e7b62568389669c9ff9cf4b8f1981d99d68ae4fc54",
+    "Agent/Model/frozen/costs.json": "4ede23ad08a2f6c0d023ef8eea25fcefa618cce0ca23e06728bcd8bf7b459389",
+    "Agent/Model/frozen/four.json": "9354e2d1376cf266b00fa99e12612311c86d0b80d4d03ff436361d1eb7274f6d",
+    "Agent/Model/outcomes/base.py": "f0b23987ac3d4ac6893680cec7fd132607e8ffe68f8f2ea655bcc112a1a564ca",
+    "Agent/Model/outcomes/dataset.py": "8900154d16ccbe1e05759e092b97400209f162ed5a3e699effb6daa0df49fc47",
+    "Agent/Model/outcomes/dual_pressure.py": "c89d4579ea83380fc83ba24f58c7d7809d7a64caa4e8999c05474eca79a46f1b",
+    "Agent/Model/outcomes/joint.py": "fbaef8ca0d70a4a36ffe8d096468856cc9f219a5ca14be94272c07229e480f61",
+    "Agent/Model/outcomes/models.py": "1b6f9a3635de12b7b4d7c8a91e8e0400f51fe87e53ca1e971c809145b6007cbd",
+    "Agent/Model/outcomes/partitions.py": "9b38a37cbedccebe2fc70a93e49669c3766c6fa3298ea13242c283f6091df7a0",
+    "Agent/Model/outcomes/pass_set.py": "41d40b63651c25c0fdba8cd3608cf0dcf8e31edad896b0d4e5eb6d2ca23681d0",
+    "Agent/Model/outcomes/pressure_tail.py": "375e725581a430055db67347c5c596e144e3a219afaeb7444a8c9b1b0d98bdc4",
+    "Agent/Model/pairwise/prepare_pairwise.py": "39992b097600370d066ef1e9c1516da171c6308011161ebe78422dcf0cb18bc0",
+    "Agent/Model/pairwise/rules.py": "0edb254f3cc5392d34d2f225473b284a57bb20fc9b7efa8a38040ac4da98c15b",
+    "Agent/Model/policy.py": "5d9f0efd27ac360986a27c97c1589f6a6243c9112358c3c90d123cbae4ef6200",
+    "Agent/Model/predictor.py": "7b487187bceb783e9c2b50ed9faf84f690f543a084204a5702eaad62d3760e52",
+    "Agent/Model/sampling.py": "c004578008aa75541f0b41956d3a244424002c665cb87df0e8dffff71eb1c4af",
+    "Agent/Model/scoring.py": "c9c51f235e66cfd74623e9af220ea336b09ee80a32d80c4d5f07f7325c531db8",
+    "Agent/Preload/__main__.py": "16fe9b565af6c305fc594216e23ad5a3fb320659f5f720fb6f4decf7c327efbf",
+    "Agent/Preload/build.sh": "fc66ac3c3b98db3996639b65aef18decef6ed97fccded6f2148ba19095c8207a",
+    "Agent/Preload/controller.py": "4f4bbc397621358cab6064f90bfca6355dece20e642b52e6563105c735dda63d",
+    "Agent/Preload/four/artifacts.py": "f157c123c144318c1d77e4055785c747a0a8c0154912b1dbebf446c99dc5c4c5",
+    "Agent/Preload/four/bpfland.patch": "566294e28a8135cb61c1354c01dbfb8454d1c5f7d8e956d25620554ae7efca9d",
+    "Agent/Preload/four/build.sh": "cc3e0b370509b4a9216844f281fdb8eb562073964dfdd6ab8b2245184fcae195",
+    "Agent/Preload/four/controller.py": "a41a0ebd8ddb39a46ef4e76906a1345d784b7c8dcaaa45e75e494d41b99ed475",
+    "Agent/Preload/four/rusty.patch": "d356876b6e799a68cc5ed52dd4607885fe8ea7883e8a83a3eeee489a4b36720e",
+    "Agent/Preload/four/scx.rev": "40bcab25f4ac31ef2969225e26390434ae7095f6a25ee07ba7c8a2f4d473712f",
+    "Agent/Preload/guest-gcc": "9e159da7b8b9b200440bf94f2caeb98c57ff2718ccdee5ce3fa9336b2fbe7d53",
+    "Agent/Preload/lavd.patch": "97dcb24ed928b3ceac3546164215de93afd45f04ac6e2ee6dcba80d982184a2a",
+    "Agent/Preload/runtime.py": "49039551c3070b1f6919a316725ca4b117be781dffe7267aeeb808db4c9d87ff",
+    "Agent/Preload/wisp.rs": "2048b72e258d6384af0a947865492a97ffb2e0762b39f493453f0a2d96e392fe",
+    "Agent/Preload/worker.py": "ee40fc19e81a4332a3052b0c40c35542bc8fe17948e4cca7868df5c923260a8b",
+    "Agent/Switcher/__main__.py": "3013b5e5bff7414789530483c1ed5950bfcf5d8cb040f8cf22d7f95e10ca3d56",
+    "Agent/Switcher/gate.py": "4ad2a7f57824d6c0f28c8688ddb872d3964e742bac14fa189b63cc245788aca1",
+    "Agent/Switcher/mapping.py": "c443a9887c746ddef0013cab542dbdfa959af57ba0a49ae262dc71b2d7cd034c",
+    "Agent/Switcher/observe_replay.py": "70afe5b716067cec8e86976a19133e22677f8af91241c6c2e7f5cdc63320ab62",
+    "Agent/Switcher/online.py": "a11f91591b9943fa7d84e1b6b6b039e8df75cc1da833187843de4b609174b9db",
+    "Agent/Switcher/online_demo.py": "6695cb62866bcb5a7b0330504a3d7bbd96bdacf79fb914a6401e57828b02b207",
+    "Agent/Switcher/runtime.py": "50c140d2bdb1c8e917f3ef9847798fe2313bab641d68ab1cc039aeaf7ce7c06c",
+    "Agent/Switcher/shadow.py": "27b2a8dadc6922ec3debe0248e9a7fb0e3dd4e0d34c855378a9cfe441741456b",
+    "Agent/Switcher/switcher.py": "591542f56eff87ee94bd66795a489f49b6a0e00a05f3ace34a796d4ebf9af4c6",
+    "Agent/Switcher/voting.py": "2c54a09b72d98f47e570c2ef57a8546683a4a4b29c9001b262ed9d175a65d7c8",
+    "Agent/__main__.py": "5c644e6ff4dd7f59411ee3707dbc33491422bd0a9fa3c4c0fa8af89884542bc6",
+    "Agent/main.py": "7e46e2280c8e6f48568441070b5557d00908b22b71df28f40497330368a8c17f",
+    "Tests/Bench/Compile/compilebench_runner/__init__.py": "a74d10dec6603f56f4050c94ef6432ee3a15bc4d5c195d4e07b602de14b4b0f7",
+    "Tests/Bench/Compile/compilebench_runner/cleanup.py": "d595a1b84edfc06bccce5387a9873874f77ba7c424756aaccfcb61de02b33ed1",
+    "Tests/Bench/Compile/compilebench_runner/cli.py": "0a58c6230518196ce2cdf42ad22eb15065c387bfd74a8ed90bbdcc1095829d2e",
+    "Tests/Bench/Compile/compilebench_runner/control.py": "36e686a8de5f7d8e5050c9b099e3a7258c2cdda9448eb992ee835881159b8a18",
+    "Tests/Bench/Compile/compilebench_runner/interrupts.py": "f7803bce6206f56f789f0d43814084e376220f714de613a96392a6f74e429568",
+    "Tests/Bench/Compile/compilebench_runner/metrics.py": "225605b2933fad4cfab1b1501db8ccf964a226fd409bed5ef0071a87030e0b63",
+    "Tests/Bench/Compile/compilebench_runner/policy.py": "88ac7c7921dba979dd71f96d286c0d0ea8e1e0be968a0473376090d53c7d4050",
+    "Tests/Bench/Compile/compilebench_runner/preflight.py": "01cb779050deda4c23053ea06f749611d8b7b3dbd2d9347bc9f3706907fdef21",
+    "Tests/Bench/Compile/compilebench_runner/scheduler_worker.py": "1f9aae6ea07029a2a5708e6576fe0df48a6104de325db060021add66caa2fcfe",
+    "Tests/Bench/Compile/compilebench_runner/system.py": "f6ff02f49a4abeb8695152f6b3854468091a648287d7bf279b8c1a4f4c9e3731",
+    "Tests/Bench/Compile/compilebench_runner/workload.py": "fa85d48b036a9f17990d113caad9df75d4fd078befb100a0a793c1b448a30251",
+    "Tests/Bench/Mixbench/mixbench_runner/__init__.py": "79b6ac23e9f68d25f596472b47a412df329b27abc72125ea52cff0b2cebdc18e",
+    "Tests/Bench/Mixbench/mixbench_runner/cleanup.py": "e9a4d8c29f9747ef57659577ec926cbedb658d7d9ca32a9fbef1c261b917f1cc",
+    "Tests/Bench/Mixbench/mixbench_runner/cli.py": "0d1be50c6d9dd7819ea6e965add00ab95583921b505ac7a70aa17322fd2dc893",
+    "Tests/Bench/Mixbench/mixbench_runner/collector.py": "c1dce213a7c26e2a697163d30c9ce56c708c3b011a8a8f2195724d4ba6ead45e",
+    "Tests/Bench/Mixbench/mixbench_runner/configuration.py": "fdb8c5740cb6b91135fc3775c1a1dd1a70cd60dd68d603eaa8df56a5928ea303",
+    "Tests/Bench/Mixbench/mixbench_runner/observation.py": "7fcb119c45edc9f93a8634705d07c3aebc82750ba52022521d15601e5442e2f0",
+    "Tests/Bench/Mixbench/mixbench_runner/results.py": "3bdd8b3bbf3111d708e88230db59e1ff629daa567b7bea820b24ed8812997d34",
+    "Tests/Bench/Mixbench/mixbench_runner/worker.py": "f945ea6b73e6dc2e674bbcb6dab2bda217c3893824ddcdb532ae74f188fae733",
+    "Tests/Bench/Schbench/build-schbench": "3b50c2a156e5fe8a615d3804a5ab1262eb0a0cfd310fc4d6f5e4126c09c5004b",
+    "Tests/Bench/Schbench/schbench_runner/__init__.py": "36d4eedb448232488519f3ea44f58b1a387f78f76590267e6cc8f8bb6efc43aa",
+    "Tests/Bench/Schbench/schbench_runner/cleanup.py": "ca2b88e7cbe0ede8221559be3f31655383cdf8f6a5c03b45a8cea6d75958405e",
+    "Tests/Bench/Schbench/schbench_runner/cli.py": "50045c9c11876f4e208e6e990b737f74b91782d30d8b340c5cf4c8298c5f4bb6",
+    "Tests/Bench/Schbench/schbench_runner/results.py": "945cd539e420e48a23473e0f9ba060c53402a304bae83850a7985f6f1990f083",
+    "Tests/Bench/Schbench/upstream/schbench.c": "18720ce0a70b115f70fcae309ef9a70c98b005f6a7b0cdcf7a4fbf298b14795b",
+    "Tests/Finegraintest.py": "3b9e0fa60860add498aea69baecec006000d97ba5199c710a3ecabbb79513cd5",
+    "Tests/after_night1.py": "ddcb6cc1976703767e1d5ad805c8cd8846068b38d47de0735591c836e6482d91",
+    "Tests/calibration/calibration_window.py": "16761317de28d951d4f7b647579b3333090d45c92cb675306f37e6be723c57e5",
+    "Tests/calibration/transition_probe.py": "3ba59524aea12c4262b66aa3a27cd88f4002a33a3a5cd07881e431c9eb8334d4",
+    "Tests/calibration/transition_study.py": "56ee18a813bba71b3fdd94686af69b2b9a7fea6b34bdf8135eae734b560dc35c",
+    "Tests/calibration/transition_trace.h": "cf5e02174ae9855f8a192888e370310755dd2d58d288ff1691bcf039a0d1ec61",
+    "Tests/competition/__init__.py": "67490e75a64beddcddb24973fa1a9ec4e0ef1206642e5429e2b3307146ce45fe",
+    "Tests/competition/__main__.py": "0f024030460a9f6714a0a0cb1978a735a21d67b2792206cb756c0bdb73eb67a3",
+    "Tests/competition/contract.py": "a9a5f43abc3c14527f9ed2bea951f3786b9f70c706b33d82dd7b48cf8d6ed9fc",
+    "Tests/competition/dashboard.py": "13fc05e62724a0e321e067304f9340f9ed7436f3cea5f7b3b530b3a747b6ff61",
+    "Tests/competition/fixed_window.py": "7363a8d3d9791c6c30e94ea1719abb38b4d35fa5cf270a40c4479ddde95c13dc",
+    "Tests/competition/live.py": "6027ee74b1c697170387c3093e634b0dd93cefb88ebc56265e1e6768ac263ee2",
+    "Tests/competition/plan.py": "2ee080d2c47611dc1584639dbd97acc632b54904f67d3ae284bb4726add86bcf",
+    "Tests/competition/recovery.py": "da318a580082e0bcfc1d6b25c06acff0f7191a50d51118f10835a0724c62c5c9",
+    "Tests/competition/report.py": "d6b5f765dc7ed18679217d5b1db719cd4fe7eac55ad9b26f778a1710a596bd46",
+    "Tests/competition/response.py": "04c48ef6b66e46a9ad29bb3e654a745ce3588eb792795bd12df9f582155e6409",
+    "Tests/competition/selection.py": "e21887fce72c2fe396cf5d84dda7ff57f5bfcf73481f5a1b08062b30844555ef",
+    "Tests/competition/showcase.py": "be4c798589118dc792df32d4bdd40054cd8a8f6df59b6b00c8fd805084ccde65",
+    "Tests/competition/sysbench_events.c": "3474e613d15bd697dc4730a537950b7c6a032414c32490bc2188bbbf96421626",
+    "Tests/finegrain_queue.py": "1f82de4251990f6e54ae18423d785e87624e332d9d17ce498c06a0dcfe3d2922",
+    "Tests/four.sh": "3a0cccdd2a09e6615aad37cedfa0474477f4441deba32f2130e6c4cb2a2429d7",
+    "Tests/four/four_costs.py": "8623a1638f78a4ca16963eee3faacd79caf7b25c37efb33dd905fc7498a413c6",
+    "Tests/four/four_matrix.py": "739f0958fa4bd0e180d9a1dbfccbc0523c5c67d354313e5722df0293373ad645",
+    "Tests/four/four_preflight.py": "ba34fc6856ff2c7b4aeff83c89259bfeb998036ed0721b1b07ad838edb45e718",
+    "Tests/four/four_report.py": "b415a1e5572eabc6801f6d2134ae7a7f8475f5beec1e84723d94d89cb51b3dda",
+    "Tests/four/four_review.py": "9acfc5adba0150e80b44f3894b68b806aec737556cfeae8c2e1d6cdc5402feec",
+    "Tests/four/four_run.py": "df1be37fc5a787d547b4bd9134a172bf1e80425dba30902958824c4a1f9da71e",
+    "Tests/four/four_study.py": "994037ad8add617824c3d1d11488566ab3c6d44b1ebdad94c67f1d5b993c10e7",
+    "Tests/host_capacity.py": "16fb36f313039207e30b2c03ef96cc0d9d506e781709727a854b629881088dcf",
+    "Tests/night1.sh": "db287f14a57609f2da33fc95cb8a05139fc45c5681fd90f6e59843407bb7c74b",
+    "Tests/origins.py": "1d600b4f43831b0e9e4f3e0b0dc0afebee7185769ad638a166f27cf43684fcd8",
+    "Tests/preload.sh": "81b31693bd5c5d35617970a62711d3a655071b02218ab1b70cd289c8b60ac25c",
+    "Tests/preload/preload_report.py": "4ce27bc225f1931ce8ad6dcd7d920b25e8fa36659bda457f67add06c7ed7b205",
+    "Tests/preload/preload_study.py": "47bdba6f6f11c3d729d4055ac2c4e46c5388e540d5b2345c426debf685e2bd47",
+    "Tests/preload/runnable_study.py": "935143a43c74f67d03bfd0be9650fea928c6440e1ddf2959fd494866605a91c0",
+    "Tests/preload/window_replay.py": "5758a7a8f37a0bc5eda773439271fc439532c7efd1bedc44a5d2e6b74845007b",
+    "Tests/staged.py": "f79cca474aab67036fd1673c5d5cdd69844d53db2a5060591179c2057af43f69",
+    "docs/openeuler-sp3-wisp618/49-wisp-benchmark-inhibit.rules": "a1cb5137b6f55e6ff21676c158ef332f25cfd295695aca2f339a2ebcb3a6cc63",
+    "docs/openeuler-sp3-wisp618/guest-rpm-versions.txt": "0fb44525d6a1c705a15154cde3aad0868dce79e581feb00bd9373aaf2638cf2d",
+    "docs/openeuler-sp3-wisp618/kernel-6.18.66-wisp618.config": "4743530ef772e0466a92902705dada3c0023311df385526874d608bd6c6e8fb5",
+    "docs/openeuler-sp3-wisp618/mixtest.vm.json": "9dd94b2710a3507bc58d27df3af39b9487679c7978086b8348a309eddd98a053",
+    "docs/openeuler-sp3-wisp618/wisp-vm.patch": "ef019fd3f4f6609f6b59c0c918d8e965efec06a769e6a5729a9fd378c05aa421"
+  }
+}

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="462" viewBox="0 0 1080 462" role="img" aria-labelledby="title desc">
+<title id="title">Wisp 与固定 SCX 的分段 P99 对比</title>
+<desc id="desc">按轮次、负载轨迹和阶段配对。条形越短表示平均延迟越低。</desc>
+<style>text { font-family: "Segoe UI", "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", sans-serif; font-variant-numeric: tabular-nums; }</style>
+<rect x="1" y="1" width="1078" height="460" rx="16" stroke="#d7e3ea" stroke-width="2" fill="#ffffff"/>
+<rect x="30" y="25" width="6.00" height="28" rx="3" fill="#007d70"/>
+<text x="50.00" y="49" fill="#132f46" font-size="27" font-weight="700" text-anchor="start">Wisp 与固定 SCX 的分段 P99 对比</text>
+<text x="32.00" y="89" fill="#486078" font-size="20" font-weight="400" text-anchor="start">各段请求 P99 的算术平均值（毫秒）</text>
+<text x="773.00" y="89" fill="#486078" font-size="19" font-weight="700" text-anchor="middle">Wisp 相对变化</text>
+<text x="962.00" y="89" fill="#486078" font-size="19" font-weight="700" text-anchor="middle">Wisp 更低的段数</text>
+<rect x="166" y="115" width="1.00" height="254" rx="0" fill="#dfe7ed"/>
+<text x="166.00" y="397" fill="#486078" font-size="17" font-weight="400" text-anchor="middle">0</text>
+<rect x="251" y="115" width="1.00" height="254" rx="0" fill="#dfe7ed"/>
+<text x="251.00" y="397" fill="#486078" font-size="17" font-weight="400" text-anchor="middle">5</text>
+<rect x="336" y="115" width="1.00" height="254" rx="0" fill="#dfe7ed"/>
+<text x="336.00" y="397" fill="#486078" font-size="17" font-weight="400" text-anchor="middle">10</text>
+<rect x="421" y="115" width="1.00" height="254" rx="0" fill="#dfe7ed"/>
+<text x="421.00" y="397" fill="#486078" font-size="17" font-weight="400" text-anchor="middle">15</text>
+<rect x="506" y="115" width="1.00" height="254" rx="0" fill="#dfe7ed"/>
+<text x="506.00" y="397" fill="#486078" font-size="17" font-weight="400" text-anchor="middle">20</text>
+<rect x="591" y="115" width="1.00" height="254" rx="0" fill="#dfe7ed"/>
+<text x="591.00" y="397" fill="#486078" font-size="17" font-weight="400" text-anchor="middle">25</text>
+<text x="32.00" y="154" fill="#007d70" font-size="23" font-weight="700" text-anchor="start">Wisp</text>
+<rect x="166" y="131" width="324.10" height="30" rx="4" fill="#007d70"/>
+<rect x="498.09555555555556" y="131" width="80.00" height="30" rx="0" fill="#fff"/>
+<text x="504.10" y="154" fill="#007d70" font-size="22" font-weight="700" text-anchor="start">19.06</text>
+<text x="773.00" y="153" fill="#486078" font-size="21" font-weight="400" text-anchor="middle">—</text>
+<text x="962.00" y="153" fill="#486078" font-size="21" font-weight="400" text-anchor="middle">—</text>
+<text x="32.00" y="218" fill="#526d8d" font-size="23" font-weight="700" text-anchor="start">Rusty</text>
+<rect x="166" y="195" width="380.35" height="30" rx="4" fill="#526d8d"/>
+<rect x="554.3466666666666" y="195" width="80.00" height="30" rx="0" fill="#fff"/>
+<text x="560.35" y="218" fill="#526d8d" font-size="22" font-weight="700" text-anchor="start">22.37</text>
+<rect x="698" y="189" width="150.00" height="42" rx="8" fill="#edf8f5"/>
+<text x="773.00" y="218" fill="#007d70" font-size="24" font-weight="700" text-anchor="middle">−14.79%</text>
+<text x="962.00" y="218" fill="#132f46" font-size="23" font-weight="700" text-anchor="middle">30 / 36</text>
+<text x="32.00" y="282" fill="#526d8d" font-size="23" font-weight="700" text-anchor="start">LAVD</text>
+<rect x="166" y="259" width="335.35" height="30" rx="4" fill="#526d8d"/>
+<rect x="509.3457777777778" y="259" width="80.00" height="30" rx="0" fill="#fff"/>
+<text x="515.35" y="282" fill="#526d8d" font-size="22" font-weight="700" text-anchor="start">19.73</text>
+<rect x="698" y="253" width="150.00" height="42" rx="8" fill="#edf8f5"/>
+<text x="773.00" y="282" fill="#007d70" font-size="24" font-weight="700" text-anchor="middle">−3.35%</text>
+<text x="962.00" y="282" fill="#132f46" font-size="23" font-weight="700" text-anchor="middle">21 / 36</text>
+<text x="32.00" y="346" fill="#526d8d" font-size="23" font-weight="700" text-anchor="start">Bpfland</text>
+<rect x="166" y="323" width="300.67" height="30" rx="4" fill="#526d8d"/>
+<rect x="474.6657777777778" y="323" width="80.00" height="30" rx="0" fill="#fff"/>
+<text x="480.67" y="346" fill="#526d8d" font-size="22" font-weight="700" text-anchor="start">17.69</text>
+<rect x="698" y="317" width="150.00" height="42" rx="8" fill="#f2f5f8"/>
+<text x="773.00" y="346" fill="#132f46" font-size="24" font-weight="700" text-anchor="middle">+7.79%</text>
+<text x="962.00" y="346" fill="#132f46" font-size="23" font-weight="700" text-anchor="middle">21 / 36</text>
+<text x="32.00" y="438" fill="#486078" font-size="18" font-weight="400" text-anchor="start">每种策略均计入全部 36 段。负值表示 Wisp 的平均 P99 更低，持平不计为更低。</text>
+</svg>

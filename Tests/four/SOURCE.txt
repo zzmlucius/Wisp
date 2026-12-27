@@ -1,0 +1,3 @@
+最终四调度器评测，12 个方向的交接核验、三组开发标定、冻结后五方配对与回放
+入口  Tests/four.sh · Tests/four/four_report.py · Tests/four/four_study.py
+数据  TestData/overnight/showcase.*/matrix/ · TestData/overnight/showcase.*/unseen/ · TestData/overnight/showcase.*/transfer/ · TestData/models/four-study/

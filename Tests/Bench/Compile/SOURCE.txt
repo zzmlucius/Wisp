@@ -1,0 +1,3 @@
+Linux 内核编译基准，不安装内核
+入口  Tests/Bench/Compile/compiletest
+数据  TestData/Bench/Compile/results/ · TestData/Bench/Compile/validation/ · TestData/Bench/Compile/config/
