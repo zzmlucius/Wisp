@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #define MONITOR_SCHEMA_VERSION 1
+#define RUNNABLE_SAMPLES 4
 
 typedef enum {
 #define IND(id, name, unit, scope, source) IND_##id,
@@ -32,6 +33,9 @@ typedef struct {
     double dt_s;
     MonitorStatus status[IND_COUNT];
     MonitorWindow window[IND_COUNT];
+    /* Present only in the optional 1 s loop, in chronological order. */
+    MonitorWindow runnable_windows[RUNNABLE_SAMPLES];
+    double runnable_values[RUNNABLE_SAMPLES];
 } SampleMeta;
 
 // save the collected data context.
@@ -44,6 +48,7 @@ typedef struct {
     bool runqueue_verified;      /* Set only after validating this kernel and scheduler. */
     const char *linux_root;      /* NULL for live Linux, alternate root for fixtures. */
     const volatile sig_atomic_t *stop_flag; /* Optional caller-owned flag. */
+    bool runnable_median; /* Four evenly spaced snapshots, lower median. */
 } MonitorConfig;
 
 typedef struct MonitorContext MonitorContext;

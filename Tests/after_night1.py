@@ -12,8 +12,10 @@ import tempfile
 
 if __package__:
     from . import host_capacity, staged
+    from .origins import annotate
 else:
     import host_capacity, staged
+    from origins import annotate
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,10 +63,10 @@ def guest_capacity(*, export=False):
     import resource
     import subprocess
     import tempfile
-    from Bench.Compile.compilebench_runner.cli import acquire_lock
-    from Bench.Compile.compilebench_runner.policy import Scheduler
-    from Bench.Compile.compilebench_runner.system import digest
-    from Bench.Mixbench.mixbench_runner.results import parse_back
+    from Tests.Bench.Compile.compilebench_runner.cli import acquire_lock
+    from Tests.Bench.Compile.compilebench_runner.policy import Scheduler
+    from Tests.Bench.Compile.compilebench_runner.system import digest
+    from Tests.Bench.Mixbench.mixbench_runner.results import parse_back
 
     reader = Scheduler()
     initial = reader.initial()
@@ -142,7 +144,7 @@ def guest_run(plan, focus, check_capacity=False):
             return 1
         if not plan:
             return 0
-    config = Path('Bench/Mixbench/mixtest.vm.json').resolve()
+    config = Path('Tests/Bench/Mixbench/mixtest.vm.json').resolve()
     parent = Path(tempfile.mkdtemp(prefix='next.', dir=Path.cwd().parent))
     out = parent / 'output'
     out.mkdir()
@@ -222,7 +224,7 @@ done'''
     if args.action == 'fetch':
         if args.preview or args.focus or not re.fullmatch(r'(night1|next|capacity|calibration|showcase)\.[a-zA-Z0-9_]{8}', args.run or ''):
             parser.error('fetch 需要 status 中列出的完整目录名')
-        dest = ROOT / 'bench/overnight' / args.run
+        dest = ROOT / 'TestData/overnight' / args.run
         if dest.exists():
             parser.error(f'结果已存在，拒绝覆盖 {dest}')
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -235,6 +237,7 @@ done'''
             if code:
                 return code
             (Path(tmp) / Path(folder).name).rename(dest)
+        annotate(dest)
         print('结果目录', dest)
         return 0
     if args.focus and args.action != 'refine':
@@ -270,7 +273,7 @@ done'''
                '--inhibit=idle', '--inhibit=suspend', '--app-id=Wisp', '--reason=benchmark',
                *SSH, '-t', '--', guest, shlex.join(service)]
     if args.action == 'capacity':
-        return host_capacity.run(command, ROOT / 'bench/overnight', args.run)
+        return host_capacity.run(command, ROOT / 'TestData/overnight', args.run)
     return subprocess.call(command)
 
 

@@ -9,7 +9,7 @@ from ..data.evidence import boolean
 from ..data.records import read_csv
 from ..features import POLICIES, read_json, write_json
 from ..predictor import PolicyPredictor
-from ..Switcher.mapping import MappingConfig
+from Agent.Switcher.mapping import MappingConfig
 from .calibration import temporal_check
 from .dataset import load_examples
 from .mapping_study import MappingStudy, paired, reciprocal_pairs

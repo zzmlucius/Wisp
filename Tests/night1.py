@@ -98,7 +98,7 @@ def main(argv=None):
     if not config.is_file():
         parser.error(f'未找到 {config}')
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')
-    output = (args.output or fine.ROOT / 'bench/overnight' / f'night1-{stamp}').resolve()
+    output = (args.output or fine.ROOT / 'TestData/overnight' / f'night1-{stamp}').resolve()
     output.mkdir(parents=True)
     print(f'本次结果保存在 {output}', flush=True)
     status = dict(status='starting', started_utc=fine.queue.stamp(), plan=plan, finished=[])

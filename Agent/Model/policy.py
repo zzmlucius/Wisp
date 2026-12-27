@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from .features import CGROUP_METRICS, read_json, write_json
 from .predictor import PolicyPredictor, model_filename
 from .sampling import INTERVALS_MS, check_interval
-from .Switcher.mapping import MappingConfig
+from Agent.Switcher.mapping import MappingConfig
 
 
 DESCRIPTORS = ("model_metadata.json", "feature_schema.json")

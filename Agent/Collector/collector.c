@@ -24,6 +24,7 @@ static volatile sig_atomic_t stop;
 typedef struct {
     FILE *csv, *status;
     size_t rows, limit;
+    bool runnable_median;
     bool parent_pipe; // 
 } Output;
 
@@ -57,7 +58,21 @@ static MonitorDecision write_sample(const double vector[IND_COUNT], const Sample
                 MonitorStatusName(meta->status[i]), meta->window[i].start_ns, meta->window[i].end_ns);
     }
     fputc('\n', out->csv);
-    fputs("]}\n", out->status);
+    fputc(']', out->status);
+    if (out->runnable_median) {
+        fputs(",\"runnable_samples\":[", out->status);
+        for (int i = 0; out->rows && i < RUNNABLE_SAMPLES; i++) {
+            MonitorWindow w = meta->runnable_windows[i];
+            fprintf(out->status, "%s[%" PRIu64 ",%" PRIu64 ",", i ? "," : "", w.start_ns, w.end_ns);
+            if (isfinite(meta->runnable_values[i]))
+                fprintf(out->status, "%.17g", meta->runnable_values[i]);
+            else
+                fputs("null", out->status);
+            fputc(']', out->status);
+        }
+        fputc(']', out->status);
+    }
+    fputs("}\n", out->status);
     if (fflush(out->csv) || fflush(out->status))
         return MON_SINK_ERROR;
     if (++out->rows == 1) {
@@ -109,6 +124,9 @@ static int write_schema(const char *dir, const MonitorConfig *cfg, MonitorContex
     fprintf(file, "{\"schema_version\":%d,\"clock\":\"CLOCK_MONOTONIC\","
                   "\"interval_ns\":%" PRIu64 ",\"cpus\":", MONITOR_SCHEMA_VERSION, interval_ns);
     json_string(file, cfg->cpus);
+    if (cfg->runnable_median)
+        fputs(",\"runnable_sampling\":{\"version\":1,\"interval_ms\":250,"
+              "\"samples\":4,\"aggregation\":\"median_low\"}", file);
     fputs(",\"block_device\":", file);
     json_string(file, cfg->block_device);
     fputs(",\"cgroups\":{\"front\":", file);
@@ -139,7 +157,7 @@ static void usage(FILE *out)
 {
     fputs("wisp-collector --output DIR [--cpus LIST] [--interval SECONDS] [--samples N]\n"
           "    [--fg-cgroup PATH] [--bg-cgroup PATH] [--device NAME]\n"
-          "    [--bpf-object PATH] [--runqueue-verified] [--prefix NAME]\n", out);
+          "    [--bpf-object PATH] [--runqueue-verified] [--prefix NAME] [--runnable-median]\n", out);
 }
 
 static bool sudo_id(const char *key, unsigned long *result)
@@ -176,6 +194,7 @@ int main(int argc, char **argv)
         {"fg-cgroup", required_argument, NULL, 'f'}, {"bg-cgroup", required_argument, NULL, 'b'},
         {"device", required_argument, NULL, 'd'}, {"bpf-object", required_argument, NULL, 'p'},
         {"runqueue-verified", no_argument, NULL, 'r'}, {"prefix", required_argument, NULL, 'x'},
+        {"runnable-median", no_argument, NULL, 'm'},
         {"sudo-attach", no_argument, NULL, 'a'}, {"help", no_argument, NULL, 'h'}, {0}
     };
 
@@ -197,6 +216,7 @@ int main(int argc, char **argv)
         case 'd': cfg.block_device = optarg; break;
         case 'p': cfg.bpf_object = optarg; break;
         case 'r': cfg.runqueue_verified = true; break;
+        case 'm': cfg.runnable_median = output.runnable_median = true; break;
         case 'x': prefix = optarg; break;
         case 'a': output.parent_pipe = true; break;
         case 'h': usage(stdout); return 0;
@@ -228,6 +248,7 @@ int main(int argc, char **argv)
         if (!isalnum(*c) && *c != '-' && *c != '_')
             goto invalid;
     if (!dir || optind != argc || (cfg.runqueue_verified && !cfg.bpf_object) ||
+        (cfg.runnable_median && period != 1000000000) ||
         (output.parent_pipe && (geteuid() != 0 || !cfg.bpf_object || cfg.runqueue_verified)))
         goto invalid;
 

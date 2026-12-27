@@ -8,7 +8,7 @@ from statistics import mean, median
 from ..data.evidence import read_evidence
 from ..data.records import write_csv
 from ..features import POLICIES
-from ..Switcher.mapping import action_gains, choose_outcome, describe
+from Agent.Switcher.mapping import action_gains, choose_outcome, describe
 from .replay import first_actions
 
 

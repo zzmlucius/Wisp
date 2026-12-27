@@ -62,7 +62,7 @@ def run(root, calibrate):
 
 def verified(root):
     """Rebuild the scores from the fetched trials. Never promote partial or demo results."""
-    from . import calibration, sampling_report, transition_report
+    from Tests.calibration import calibration, sampling_report, transition_report
 
     state = read(root / "delivery.json")
     if state["current"] != "showcase":
@@ -116,7 +116,7 @@ def export(root):
              "解压到 Wisp 仓库根目录后，运行以下命令复核闭环报告与策略。", "",
              "```bash", "python3 -S -m Tests.competition report Wisp/showcase",
              "python3 -S -m Agent.Model.policy verify Wisp/policy", "```", "",
-             f"完整标定原始证据保存在实验主机的 `bench/overnight/{root.name}`。", ""]
+             f"完整标定原始证据保存在实验主机的 `TestData/overnight/{root.name}`。", ""]
     (root / "README.md").write_text("\n".join(lines), encoding="utf-8")
     files = ["README.md", "delivery.json", "status.json", "excluded.json", "calibration/mapping.json",
              "policy/policy.json", "policy/model/model_metadata.json", "policy/model/feature_schema.json",

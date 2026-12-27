@@ -1,0 +1,95 @@
+--- a/scheds/rust/scx_lavd/src/main.rs
++++ b/scheds/rust/scx_lavd/src/main.rs
+@@ -16,6 +16,8 @@
+ use scx_utils::Topology;
+ use scx_utils::init_libbpf_logging;
+ mod stats;
++mod wisp;
++use std::time::Instant;
+ use std::ffi::CStr;
+ use std::ffi::c_int;
+ use std::mem;
+@@ -78,6 +80,9 @@
+ /// See the more detailed overview of the LAVD design at main.bpf.c.
+ #[derive(Debug, Parser)]
+ struct Opts {
++    #[clap(long, hide = true)]
++    wisp_preload: bool,
++
+     /// Deprecated, noop, use RUST_LOG or --log-level instead.
+     #[clap(short = 'v', long, action = clap::ArgAction::Count)]
+     verbose: u8,
+@@ -540,7 +545,12 @@
+ }
+
+ impl<'a> Scheduler<'a> {
+-    fn init(opts: &'a Opts, open_object: &'a mut MaybeUninit<OpenObject>) -> Result<Self> {
++    fn init(
++        opts: &'a Opts,
++        open_object: &'a mut MaybeUninit<OpenObject>,
++        shutdown: &Arc<AtomicBool>,
++    ) -> Result<Option<Self>> {
++        let init_start = Instant::now();
+         if *NR_CPU_IDS > LAVD_CPU_ID_MAX as usize {
+             panic!(
+                 "Num possible CPU IDs ({}) exceeds maximum of ({})",
+@@ -605,15 +615,30 @@
+         )?;
+
+         // Initialize arena
++        let load_start = Instant::now();
+         let mut skel = scx_ops_load!(skel, lavd_ops, uei)?;
++        let arena_start = Instant::now();
+         let task_size = std::mem::size_of::<types::task_ctx>();
+         let arenalib = ArenaLib::setup(skel.object_mut(), task_size, 0, *NR_CPU_IDS)?;
+
++        let peer = if opts.wisp_preload {
++            let Some(stream) = wisp::wait(init_start, load_start, arena_start, shutdown)? else {
++                return Ok(None);
++            };
++            Some(stream)
++        } else {
++            None
++        };
++
+         // Attach.
++        let attach_start = Instant::now();
+         let struct_ops = Some(scx_ops_attach!(skel, lavd_ops)?);
++        if let Some(peer) = peer {
++            wisp::attached(peer, attach_start, shutdown.clone())?;
++        }
+         let stats_server = StatsServer::new(stats::server_data(*NR_CPU_IDS as u64)).launch()?;
+
+-        Ok(Self {
++        Ok(Some(Self {
+             _arenalib: arenalib,
+             skel,
+             struct_ops,
+@@ -621,7 +646,7 @@
+             monitor_tid: None,
+             stats_server,
+             mseq_id: 0,
+-        })
++        }))
+     }
+
+     fn attach_futex_ftraces(skel: &mut OpenBpfSkel) -> Result<bool> {
+@@ -1271,14 +1296,16 @@
+
+     let mut open_object = MaybeUninit::uninit();
+     loop {
+-        let mut sched = Scheduler::init(&opts, &mut open_object)?;
++        let Some(mut sched) = Scheduler::init(&opts, &mut open_object, &shutdown)? else {
++            break;
++        };
+         info!(
+             "scx_lavd scheduler is initialized (build ID: {})",
+             build_id::full_version(env!("CARGO_PKG_VERSION"))
+         );
+         info!("scx_lavd scheduler starts running.");
+         trim_heap_after_init();
+-        if !sched.run(&opts, shutdown.clone())?.should_restart() {
++        if !sched.run(&opts, shutdown.clone())?.should_restart() || opts.wisp_preload {
+             break;
+         }
+     }

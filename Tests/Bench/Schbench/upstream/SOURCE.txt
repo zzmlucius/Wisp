@@ -1,0 +1,5 @@
+schbench.c comes unchanged from https://github.com/masoncl/schbench
+Commit 24e32b8ef67cbafb0761aed68747d90a291767ae
+SHA-256 18720ce0a70b115f70fcae309ef9a70c98b005f6a7b0cdcf7a4fbf298b14795b
+License GPLv2, see COPYING and the copyright notice in schbench.c.
+Wisp creates an instrumented copy at build time via Tests/calibration/transition_probe.py.

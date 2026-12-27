@@ -36,8 +36,9 @@ def changes(events, expected, *, require_clocks=False):
     return switches
 
 
-def boundaries(folder, count):
+def boundaries(folder, count, *, score_s=None):
     periods = []
+    previous_end = 0
     for i in range(1, count+1):
         execution = read(folder / f"phase-{i:02}/execution.json")
         children = execution["children"]
@@ -46,8 +47,13 @@ def boundaries(folder, count):
         start = max(c["exec_monotonic_ns"] for c in children.values())
         end = min(c["last_alive_ns"] for c in children.values())
         if (type(start) is not int or type(end) is not int or not 0 < start < end
-                or periods and start < periods[-1][1]):
+                or start < previous_end):
             raise ValueError("阶段时钟无效")
+        previous_end = end
+        if score_s is not None:
+            if end < start + score_s*NS:
+                raise ValueError("共同运行时长未覆盖计分窗口")
+            end = start + score_s*NS
         periods.append((start, end))
     return periods
 
@@ -118,9 +124,9 @@ def analyze(root, plan, rows):
                                   for e in events)
                 if valid_count != trial["decisions"]:
                     raise ValueError("有效决策次数与原始日志不一致")
-            switches = changes(events, trial["switches"], require_clocks="candidate" in plan)
+            switches = changes(events, trial["switches"], require_clocks="candidate" in plan or "window" in plan)
             clocks = {e["confirmed_ns"]: e for e in events if e["action"] == "switched"}
-            periods = boundaries(folder, len(block["rates"]))
+            periods = boundaries(folder, len(block["rates"]), score_s=plan.get("window", {}).get("score_s"))
         except (OSError, KeyError, TypeError, ValueError) as exc:
             errors.append(dict(block=block["id"], error=str(exc)))
             continue
@@ -143,6 +149,10 @@ def analyze(root, plan, rows):
                 if not valid:
                     row = dict(status="no_decisions")
             auto = group["auto"]
+            if "window" in plan:
+                row["window_decisions"] = sum(start <= e["evaluated_ns"] < end and e["action"] != "discard"
+                                              and e["predicted_policy"] is not None for e in events)
+                row["window_switches"] = sum(start <= a <= t < end for a, t, _ in switches)
             if row.get("needs_rescue"):
                 row["auto_passed"] = auto["passed"]
             if row.get("return_case") in ("only_default", "faster_default"):

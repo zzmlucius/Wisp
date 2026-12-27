@@ -63,7 +63,7 @@ def load(root):
                 raise ValueError(f'{path} 与计划不匹配')
             completed = trial and trial['status'] == 'completed' and trial['restored'] is True
             problem = ''
-            if completed and mode == 'auto' and ('calibration' in plan or 'candidate' in plan):
+            if completed and mode == 'auto' and any(k in plan for k in ('calibration', 'candidate', 'window')):
                 try:
                     context = read(path.parent / 'trajectory.json')
                     meta = read(path.parent / 'workload-meta.json')
@@ -92,6 +92,9 @@ def load(root):
                            back_threads=threads if threads is not None else plan.get('back', {}).get('threads'),
                            target_rps=rate, actual_rps=None, request_p99_us=None, back_events_s=None,
                            passed=None, error=problem)
+                if 'window' in plan:
+                    row.update(start_ns=None, end_ns=None, requests=None, events=None,
+                               native_rps=None, native_p99_us=None, native_back_events_s=None, native_issues='')
                 if completed:
                     p = trial['phases'][i - 1]
                     if (p['phase'], p['target_rps']) != (i, rate):
@@ -101,6 +104,14 @@ def load(root):
                     if workers is not None and p.get('front_workers') != workers:
                         raise ValueError(f'{path} 第 {i} 段前台线程数不符')
                     row['error'] = p['error']
+                    if 'window' in plan:
+                        w = p.get('window', {})
+                        native = p.get('native', {})
+                        row.update({k: w.get(k) for k in ('start_ns', 'end_ns', 'requests', 'events')})
+                        row.update(native_rps=native.get('front', {}).get('avg_rps'),
+                                   native_p99_us=native.get('front', {}).get('request_p99_us'),
+                                   native_back_events_s=native.get('back', {}).get('events_s'),
+                                   native_issues=' / '.join(native.get('issues', [])))
                     if not isinstance(row['error'], str):
                         raise ValueError(f'{path} 第 {i} 段 error 应为字符串')
                     for field in ('actual_rps', 'request_p99_us', 'back_events_s'):
@@ -247,17 +258,22 @@ def render(plan, summary):
                 f"p99 降幅 {fmt(stats['p99_drop_pct'])}（{stats['latency_n']} 段）。")
 
     label = LABELS[plan['source']]
+    scope = '计分窗口内' if 'window' in plan else '已完成的 Agent 轨迹'
     lines = [f'# Wisp 对照实验 · {label}', '',
              f"配置 `{plan['profile']}`，{plan['rounds']} 轮。各段实际 RPS 在目标 ±{plan['rps_tolerance']:.1%} "
              f"以内且请求 p99 ≤ {plan['latency_limit_us']/1000:g} ms 才计为达标。", '',
              f"共计划 {summary['planned']} 段，五方可比 {summary['common']} 段。"
-             f"已完成的 Agent 轨迹记录 {summary['decisions']} 次有效决策，切换 {summary['switches']} 次。", '']
+             f"{scope}记录 {summary['decisions']} 次有效决策，切换 {summary['switches']} 次。", '']
     if plan['source'] != 'synthetic':
         lines += [f"内核 `{plan['kernel']}`，{len(plan['cpus'])} 个 CPU，策略来源 `{plan['model']}`。", '']
     if plan.get('policy_id'):
         lines += [f"冻结策略 `{plan['policy_id']}`，原始采集间隔 {plan['sample_interval_ms']} ms。", '']
-    if 'candidate' in plan:
-        lines += [f"冻结协议 `{summary['protocol_id']}`。使用开发场景，不能替代未见配置盲测。",
+    if 'candidate' in plan or 'window' in plan:
+        note = '使用开发场景，不能替代未见配置盲测。'
+        if 'window' in plan:
+            note = (f"未知负载 {plan['study']}。每段运行 65 秒，从前后台共同启动起计前 60 秒，"
+                    "包含初始识别和切换。全程原生结果见 phases.csv 的 native 列。")
+        lines += [f"冻结协议 `{summary['protocol_id']}`。" + note,
                   summary['assessment'], '',
                   '每轮在五方共同有效的阶段内比较。全程最佳固定策略按所有轮次选定，平局全部保留。',
                   '', '| 轮次 | 可比段 | default | LAVD | Bpfland | Rusty | Agent |',
@@ -368,14 +384,21 @@ def generate(root):
     if plan['profile'] == 'showcase':
         from .showcase import scenarios
         summary['scenarios'] = scenarios(plan, rows, summary['response'])
-    if 'candidate' in plan:
+    if 'candidate' in plan or 'window' in plan:
         from .recovery import analyze as recovery
-        summary['protocol_id'] = plan['candidate']['id']
+        if 'window' in plan:
+            summary.update(protocol_id=plan['execution_id'], window=plan['window'])
+            for key in ('decisions', 'switches'):
+                summary['logged_' + key] = summary[key]
+                summary[key] = sum(r['window_' + key] for r in summary['response']['records'])
+        else:
+            summary['protocol_id'] = plan['candidate']['id']
         summary['recovery'] = recovery(root, plan, rows, summary['response'])
         summary['by_repeat'] = {str(n): summarize([r for r in rows if r['repeat'] == n], overall=False)
                                 for n in range(1, plan['rounds']+1)}
         if (summary['common'] != summary['planned'] or summary['response']['errors']
-                or summary['response']['no_decisions'] or summary['recovery']['errors']):
+                or summary['response']['no_decisions'] or summary['recovery']['errors']
+                or ('window' in plan and summary['response']['boundary'])):
             summary['assessment'] = '证据不完整，结果仅作诊断。'
         elif plan['rounds'] == 1:
             summary['assessment'] = '一轮核验完成，仅用于检查行为与测量链路。'

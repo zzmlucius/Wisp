@@ -11,7 +11,7 @@ import sklearn
 from ..data.records import write_csv
 from ..features import FEATURE_PROFILES, read_json, write_json
 from ..predictor import PRESSURE_FORMAT, PolicyPredictor
-from ..Switcher.mapping import MappingConfig
+from Agent.Switcher.mapping import MappingConfig
 from .calibration import fit_calibration
 from .dataset import load_examples
 from .models import MODELS
@@ -145,7 +145,7 @@ def train(dataset, output, name="outcome-forest", view="main", features="pressur
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset-dir", type=Path, default=Path("Agent/Model/results/pairwise/dataset"))
+    parser.add_argument("--dataset-dir", type=Path, default=Path("TestData/models/pairwise/dataset"))
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--model", choices=MODELS, default="outcome-forest")
     parser.add_argument("--view", choices=("main", "cgroup"), default="main")

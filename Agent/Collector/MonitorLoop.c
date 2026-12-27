@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "internal.h"
 #include <errno.h>
+#include <math.h>
 #include <time.h>
 
 int monitor_now(uint64_t *ns)
@@ -12,6 +13,23 @@ int monitor_now(uint64_t *ns)
     return 0;
 }
 
+static int sleep_until(MonitorContext *ctx, uint64_t deadline)
+{
+    struct timespec target = { .tv_sec = deadline / 1000000000,
+                               .tv_nsec = deadline % 1000000000 };
+    int error;
+    do {
+        error = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &target, NULL);
+        if (ctx->stop_flag && *ctx->stop_flag)
+            return 1;
+    } while (error == EINTR);
+    if (error) {
+        errno = error;
+        return -1;
+    }
+    return 0;
+}
+
 // Main sampling loop.
 // period   : collect interval(ns)
 // ctx      : collected data context
@@ -19,14 +37,16 @@ int monitor_now(uint64_t *ns)
 int MonitorLoopNs(uint64_t period, MonitorContext *ctx, MonitorSink sink, void *userdata)
 {
     uint64_t deadline;
-    if (!period || period > (uint64_t)INT32_MAX * 1000000000 || !ctx || !sink) {
+    if (!period || period > (uint64_t)INT32_MAX * 1000000000 || !ctx || !sink ||
+        (ctx->runnable_median && period != 1000000000)) {
         errno = EINVAL;
         return -1;
     }
     if (monitor_now(&deadline) < 0)
         return -1;
     
-    // main loop
+    Metric points[RUNNABLE_SAMPLES] = {0};
+    bool baseline = true;
     for (;;) {
         if (ctx->stop_flag && *ctx->stop_flag)
             return 0;
@@ -34,8 +54,20 @@ int MonitorLoopNs(uint64_t period, MonitorContext *ctx, MonitorSink sink, void *
         SampleMeta meta;
         
         // Collect workload data using linux API and eBPF
+        uint64_t previous_ns = ctx->last_ns;
         if (snap(ctx, vector, &meta) < 0)
             return -1;
+        if (ctx->runnable_median) {
+            if (baseline) {
+                meta.status[IND_RUNNABLE] = MON_BASELINE;
+                vector[IND_RUNNABLE] = NAN;
+            } else {
+                points[RUNNABLE_SAMPLES-1] = (Metric){vector[IND_RUNNABLE],
+                    meta.status[IND_RUNNABLE], meta.window[IND_RUNNABLE]};
+                aggregate_runnable(&vector[IND_RUNNABLE], &meta, points, previous_ns);
+            }
+            baseline = false;
+        }
 
         // replace sink with write_sample,
         // write the collected data to userdata
@@ -52,18 +84,22 @@ int MonitorLoopNs(uint64_t period, MonitorContext *ctx, MonitorSink sink, void *
         if (monitor_now(&now) < 0)
             return -1;
         deadline += ((now - deadline) / period + 1) * period;
-        struct timespec target = { .tv_sec = deadline / 1000000000,
-                                   .tv_nsec = deadline % 1000000000 };
-        int error;
-        do {
-            error = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &target, NULL);
-            if (ctx->stop_flag && *ctx->stop_flag)
-                return 0;
-        } while (error == EINTR);
-        if (error) {
-            errno = error;
-            return -1;
+        if (ctx->runnable_median) {
+            for (int i = 0; i < RUNNABLE_SAMPLES-1; i++) {
+                uint64_t slot = deadline - period + (i+1) * (period / RUNNABLE_SAMPLES);
+                int rc = sleep_until(ctx, slot);
+                if (rc)
+                    return rc < 0 ? -1 : 0;
+                points[i] = read_runnable(ctx);
+                if (ctx->clock_error) {
+                    errno = ctx->clock_error;
+                    return -1;
+                }
+            }
         }
+        int rc = sleep_until(ctx, deadline);
+        if (rc)
+            return rc < 0 ? -1 : 0;
     }
 }
 

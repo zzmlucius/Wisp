@@ -4,7 +4,7 @@ from hashlib import sha256
 from math import ceil
 from statistics import median
 
-from ..calibration_window import front_tail
+from Tests.calibration.calibration_window import front_tail
 from .plan import FIXED, MODES, directory, read
 from .response import NS
 
@@ -13,7 +13,7 @@ SPAN = 55
 
 
 def evidence(stage):
-    names = ['requests.csv', 'front.log', 'back.log', 'execution.json', 'launch.json']
+    names = ['requests.csv', 'events.csv', 'front.log', 'back.log', 'execution.json', 'launch.json']
     if (stage/'front-native.json').exists():
         names.append('front-native.json')
     return {name: sha256((stage/name).read_bytes()).hexdigest() for name in names if (stage/name).is_file()}
@@ -24,7 +24,8 @@ def percentile(values):
 
 
 def windows(path, child, start, phase, plan):
-    bins = [[] for _ in range(SPAN//STEP)]
+    span = plan.get('window', {}).get('score_s', SPAN)
+    bins = [[] for _ in range(span//STEP)]
     all_values = []
     with path.open(newline='') as stream:
         for record in csv.reader(stream):
@@ -35,8 +36,10 @@ def windows(path, child, start, phase, plan):
             index = (stamp-start)//(NS*STEP)
             if 0 <= index < len(bins):
                 bins[index].append(latency)
-    if (not all_values or percentile(all_values) != phase['request_p99_us']
-            or abs(len(all_values)/plan['runtime_s'] - phase['actual_rps']) > .005001):
+    native = phase['native']['front'] if 'window' in plan else phase
+    rps = native['avg_rps'] if 'window' in plan else phase['actual_rps']
+    if (not all_values or percentile(all_values) != native['request_p99_us']
+            or abs(len(all_values)/plan['runtime_s'] - rps) > .005001):
         raise ValueError('逐请求记录与原生整段 P99 或吞吐不符')
     result = []
     for i, values in enumerate(bins):
@@ -54,7 +57,7 @@ def confirmed(bins, *, after_s=0):
 
 
 def measure(folder, trial, index, plan, sync):
-    from Bench.Mixbench.mixbench_runner import results
+    from Tests.Bench.Mixbench.mixbench_runner import results
 
     stage = folder / f'phase-{index:02}'
     phase = trial['phases'][index-1]
@@ -71,6 +74,14 @@ def measure(folder, trial, index, plan, sync):
             or any(c['exit_code'] != 0 for c in children.values())):
         raise ValueError('负载执行异常')
     start = max(c['exec_monotonic_ns'] for c in children.values())
+    if 'window' in plan:
+        from .fixed_window import verify
+        verify(stage, execution, sync, phase, plan)
+        check = phase['timing']['native_duration_checks']['front']
+        late = check['process_excess_s'] > check['max_process_excess_s']
+        bins = windows(stage/'requests.csv', children['front'], start, phase, plan)
+        return dict(bins=bins, pass_s=STEP*sum(b['passed'] for b in bins),
+                    stable_s=confirmed(bins), late_exit=late)
     if min(c['last_alive_ns'] for c in children.values()) < start + SPAN*NS:
         raise ValueError('前后台共同运行区间不足')
     duration = plan['runtime_s']
@@ -112,6 +123,8 @@ def analyze(root, plan, rows, response):
     for block in plan['blocks']:
         for index, key in enumerate(block['scenario'], 1):
             ident = dict(block=block['id'], phase=index, point=key, scenario=block['scenario'])
+            if 'window' in plan:
+                ident['span_s'] = plan['window']['score_s']
             arms = {}
             for mode in MODES:
                 folder = directory(root, block, mode)
@@ -143,17 +156,19 @@ def analyze(root, plan, rows, response):
 
 
 def render(result):
+    span = result['records'][0].get('span_s', SPAN) if result['records'] else SPAN
+    note = ('前台全程超出计时预算单列，计分须通过首 60 秒的共同窗口核验。' if span != SPAN else
+            '仅前台退出过晚且原始证据完整时可保留窗口，整段仍记缺测。')
     lines = ['', '## 实测恢复过程（辅助指标）', '',
-             '同一探针用于五方。从共同运行起连续观测 11 个 5 秒窗，含首窗和切换。'
-             '每窗同时检查请求 P99 与 RPS，连续两窗达标才确认稳定。'
-             '仅前台退出过晚且原始证据完整时可保留窗口，整段仍记缺测。',
+             f'同一探针用于五方。从共同运行起连续观测 {span//STEP} 个 5 秒窗，含首窗和切换。'
+             '每窗同时检查请求 P99 与 RPS，连续两窗达标才确认稳定。' + note,
              f"五方窗口可比 {result['common']}/{result['planned']} 段，异常 {len(result['errors'])} 项。", '',
              '| 策略 | 达标窗合计秒数 | 变化后达标窗合计秒数 | 变化后连续达标段 | 退出超时段 |',
              '|---|---:|---:|---:|---:|']
     for mode in MODES:
         all_, dyn = result['all'][mode], result['dynamic'][mode]
         n = result['changes']
-        lines.append(f"| {mode} | {all_['pass_s']}/{SPAN*result['common']} | {dyn['pass_s']}/{SPAN*n} | "
+        lines.append(f"| {mode} | {all_['pass_s']}/{span*result['common']} | {dyn['pass_s']}/{span*n} | "
                      f"{dyn['stable']}/{n} | {all_['late']} |")
     lines += ['', '按全部计划段计算 Agent 相对各固定策略的整段达标率差。'
               '分别把缺测作最不利和最有利处理，以下范围仅用于检查缺测偏差。']

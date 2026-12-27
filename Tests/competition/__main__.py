@@ -35,7 +35,7 @@ def main(argv=None, *, authorization=None):
         if action == 'demo':
             cmd.add_argument('--missing', action='store_true', help='模拟一个阶段缺测')
         if action == 'run':
-            cmd.add_argument('--config', type=Path, default=Path('Bench/Mixbench/mixtest.vm.json'))
+            cmd.add_argument('--config', type=Path, default=Path('Tests/Bench/Mixbench/mixtest.vm.json'))
             policy = cmd.add_mutually_exclusive_group(required=True)
             policy.add_argument('--model', type=Path, help='受信的全机模型目录')
             policy.add_argument('--calibrated', type=Path, help='使用已完成的标定归档和候选快照')

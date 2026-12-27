@@ -57,11 +57,14 @@ struct MonitorContext {
     uint64_t last_ns;
     int clock_error;
     const volatile sig_atomic_t *stop_flag;
+    bool runnable_median;
 };
 
 typedef void (*ReadSource)(MonitorContext *, Metric[IND_COUNT]);
 extern const ReadSource MonitorSources[SOURCE_COUNT];
 int monitor_now(uint64_t *ns);
+Metric read_runnable(MonitorContext *ctx);
+void aggregate_runnable(double *value, SampleMeta *meta, const Metric *points, uint64_t previous_ns);
 int parse_cpu_list(const char *text, CpuList *list);
 struct Probe *probe_create(const char *path, bool rq, size_t cpus, char status[160]);
 int probe_read(struct Probe *probe, void *values);

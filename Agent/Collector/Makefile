@@ -43,7 +43,7 @@ $(BUILD)/vmlinux.h: /sys/kernel/btf/vmlinux
 $(BUILD)/scheduler.bpf.o: scheduler.bpf.c probe_data.h $(BUILD)/vmlinux.h
 	$(CLANG) -g -O2 -target bpf -D__TARGET_ARCH_$(BPF_ARCH) -I$(BUILD) -c $< -o $@
 
-$(OBJDIR)/test_monitor: tests/test_monitor.c $(LIB)
+$(OBJDIR)/test_monitor: ../../Tests/collector/test_monitor.c $(LIB)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -I. $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
 test: $(OBJDIR)/test_monitor

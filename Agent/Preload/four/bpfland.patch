@@ -1,0 +1,108 @@
+--- a/scheds/rust/scx_bpfland/src/main.rs
++++ b/scheds/rust/scx_bpfland/src/main.rs
+@@ -43,6 +43,7 @@
+ use scx_utils::pm::{cpu_idle_resume_latency_supported, update_cpu_idle_resume_latency};
+ use scx_utils::scx_ops_attach;
+ use scx_utils::scx_ops_load;
++mod wisp;
+ use scx_utils::scx_ops_open;
+ use scx_utils::try_set_rlimit_infinity;
+ use scx_utils::uei_exited;
+@@ -88,6 +89,9 @@
+ /// The BPF part makes all the scheduling decisions (see src/bpf/main.bpf.c).
+ #[derive(Debug, Parser)]
+ struct Opts {
++    #[clap(long, hide = true)]
++    wisp_preload: bool,
++
+     /// Exit debug dump buffer length. 0 indicates default.
+     #[clap(long, default_value = "0")]
+     exit_dump_len: u32,
+@@ -235,7 +239,12 @@
+ }
+ 
+ impl<'a> Scheduler<'a> {
+-    fn init(opts: &'a Opts, open_object: &'a mut MaybeUninit<OpenObject>) -> Result<Self> {
++    fn init(
++        opts: &'a Opts,
++        open_object: &'a mut MaybeUninit<OpenObject>,
++        shutdown: &Arc<AtomicBool>,
++    ) -> Result<Option<Self>> {
++        let init_start = std::time::Instant::now();
+         try_set_rlimit_infinity();
+ 
+         // Initialize CPU topology.
+@@ -353,7 +362,9 @@
+         );
+ 
+         // Load the BPF program for validation.
++        let load_start = std::time::Instant::now();
+         let mut skel = scx_ops_load!(skel, bpfland_ops, uei)?;
++        let setup_start = std::time::Instant::now();
+ 
+         // Initialize the primary scheduling domain.
+         Self::init_energy_domain(&mut skel, &domain).map_err(|err| {
+@@ -377,11 +388,22 @@
+             Self::init_smt_domains(&mut skel, &topo)?;
+         }
+ 
+-        // Attach the scheduler.
++        let peer = if opts.wisp_preload {
++            let Some(stream) = wisp::wait(init_start, load_start, setup_start, shutdown)? else {
++                return Ok(None);
++            };
++            Some(stream)
++        } else {
++            None
++        };
++        let attach_start = std::time::Instant::now();
+         let struct_ops = Some(scx_ops_attach!(skel, bpfland_ops)?);
++        if let Some(peer) = peer {
++            wisp::attached(peer, attach_start, shutdown.clone())?;
++        }
+         let stats_server = StatsServer::new(stats::server_data()).launch()?;
+ 
+-        Ok(Self {
++        Ok(Some(Self {
+             skel,
+             struct_ops,
+             opts,
+@@ -389,7 +411,7 @@
+             power_profile,
+             stats_server,
+             user_restart: false,
+-        })
++        }))
+     }
+ 
+     fn enable_primary_cpu(skel: &mut BpfSkel<'_>, cpu: i32) -> Result<(), u32> {
+@@ -620,7 +642,11 @@
+ }
+ 
+ fn main() -> Result<()> {
+-    let opts = Opts::parse();
++    let mut opts = Opts::parse();
++    if opts.wisp_preload {
++        // Match the Wisp fixed baseline (--primary-domain all).
++        opts.primary_domain = "all".into();
++    }
+ 
+     if opts.version {
+         println!(
+@@ -682,8 +708,14 @@
+ 
+     let mut open_object = MaybeUninit::uninit();
+     loop {
+-        let mut sched = Scheduler::init(&opts, &mut open_object)?;
+-        if !sched.run(shutdown.clone())?.should_restart() {
++        let Some(mut sched) = Scheduler::init(&opts, &mut open_object, &shutdown)? else {
++            break;
++        };
++        let restart = sched.run(shutdown.clone())?.should_restart();
++        if opts.wisp_preload {
++            break;
++        }
++        if !restart {
+             if sched.user_restart {
+                 continue;
+             }

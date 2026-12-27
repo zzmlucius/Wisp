@@ -68,12 +68,12 @@ if [[ $rounds == 3 && -z $showcase && $deliver == false ]]; then
     exit 2
 fi
 if [[ -n $resume ]]; then
-    resume=${resume#bench/overnight/}
+    resume=${resume#TestData/overnight/}
     if [[ -z $study || ! $resume =~ ^calibration\.[a-zA-Z0-9]{8}$ ]]; then
         echo '--resume 仅与 --calibrate 一起使用，请指定 calibration.XXXXXXXX' >&2
         exit 2
     fi
-    resume="bench/overnight/$resume"
+    resume="TestData/overnight/$resume"
     resume_args=(--resume "$resume")
 fi
 if [[ -n $study || -n $showcase ]]; then
@@ -82,12 +82,12 @@ if [[ -n $study || -n $showcase ]]; then
         exit 2
     fi
     extra_files=(Tests/competition/{__init__,plan,live,selection}.py Agent/main.py
-        Agent/Model/{policy,scoring}.py Agent/Model/Switcher/{mapping,online,online_demo,switcher,shadow,observe_replay}.py
+        Agent/Model/{policy,scoring}.py Agent/Switcher/{mapping,online,online_demo,switcher,shadow,observe_replay}.py
         Agent/Model/outcomes/{base,models,pressure_tail,joint,pass_set,dataset,partitions}.py)
     if [[ -n $study ]]; then
-        python3 -S -m Tests.calibration_run --study "$study" "${resume_args[@]}" "${delivery_args[@]}" --preview
+        python3 -S -m Tests.calibration.calibration_run --study "$study" "${resume_args[@]}" "${delivery_args[@]}" --preview
         kind=calibration
-        probe_source=$(python3 -S -m Tests.transition_probe)
+        probe_source=$(python3 -S -m Tests.calibration.transition_probe)
         if [[ -n $probe_source ]]; then
             echo '已校验 Fedora 的 schbench.c，标定时随包传入来宾。'
             extra_files+=("$probe_source")
@@ -99,17 +99,17 @@ if [[ -n $study || -n $showcase ]]; then
         if "$deliver"; then
             extra_files+=(Tests/delivery.py Tests/competition/{__main__,report,response,showcase,dashboard}.py)
         fi
-        extra_files+=(Tests/{calibration,calibration_run,calibration_window,sampling_study,sampling_report,transition_study,transition_report,transition_probe,transition_resume}.py
-            Tests/transition_trace.h -C "$study" report.json)
+        extra_files+=(Tests/calibration/{calibration,calibration_run,calibration_window,sampling_study,sampling_report,transition_study,transition_report,transition_probe,transition_resume}.py
+            Tests/calibration/transition_trace.h -C "$study" report.json)
     elif [[ -n $candidate ]]; then
         python3 -S -m Tests.competition plan --profile showcase --rounds "$rounds" --candidate "$candidate"
         kind=showcase
         limit=2h
         if [[ $rounds == 3 ]]; then limit=5h30min; fi
-        probe_source=$(python3 -S -m Tests.transition_probe)
+        probe_source=$(python3 -S -m Tests.calibration.transition_probe)
         if [[ -n $probe_source ]]; then extra_files+=("$probe_source"); fi
         extra_files+=(Tests/competition/{__main__,report,response,showcase,dashboard,contract,recovery}.py
-            Tests/night1.sh Tests/{calibration_window,transition_probe}.py Tests/transition_trace.h
+            Tests/night1.sh Tests/calibration/{calibration_window,transition_probe}.py Tests/calibration/transition_trace.h
             Agent/Model/outcomes/dual_pressure.py -C "$candidate" protocol.json)
     else
         python3 -S -m Tests.competition plan --profile showcase --rounds "$rounds" --calibrated "$showcase"
@@ -136,8 +136,12 @@ fi
 if "$preview"; then
     exec python3 -m Tests.night1 --preview "${mode[@]}"
 fi
-review_python=Agent/Model/results/.venv/bin/python
 if [[ -n $snapshots ]]; then
+    review_python=${PYTHON:-.venv/bin/python}
+    if [[ -z ${PYTHON:-} && ! -x $review_python ]]; then
+        review_python=Agent/Model/results/.venv/bin/python
+        [[ -x $review_python ]] || review_python=python3
+    fi
     for model in forest-xgboost outcome-forest pass-set-forest joint-lightgbm-3; do
         "$review_python" -m Agent.Model.policy verify "$snapshots/$model"
     done
@@ -169,15 +173,17 @@ echo "目标 $guest，检查 Wisp 来宾并准备独立目录。"
 setup=$(
     tar -cf - Tests/{night1,Finegraintest,finegrain_queue,staged,stage_report}.py \
         Agent/Model/{features,predictor,sampling,data/evidence,data/records,pairwise/prepare_pairwise,pairwise/rules}.py \
-        Bench/Compile/compilebench_runner/*.py Bench/Schbench/schbench_runner/*.py \
-        Bench/Mixbench/mixbench_runner/*.py docs/openeuler-sp3-wisp618/mixtest.vm.json "${extra_files[@]}" |
+        Tests/Bench/Compile/compilebench_runner/*.py Tests/Bench/Schbench/schbench_runner/*.py \
+        Tests/Bench/Mixbench/mixbench_runner/*.py docs/openeuler-sp3-wisp618/mixtest.vm.json "${extra_files[@]}" |
     ssh -T "${ssh_args[@]}" -- "$guest" '
         set -eu
         export PATH=/usr/local/bin:/usr/sbin:/usr/bin
         test "$(uname -r)" = 6.18.66-wisp618 && grep -Fq "openEuler 24.03 (LTS-SP3)" /etc/os-release ||
             { echo "需要 openEuler 24.03 LTS-SP3 和 6.18.66-wisp618" >&2; exit 2; }
         cd /opt/Wisp
-        test -x Bench/Schbench/bench/build/schbench && test -r Bench/Schbench/bench/build/provenance.json &&
+        schbench=/opt/Wisp/Tests/Bench/Schbench/bench
+        if ! test -x "$schbench/build/schbench"; then schbench=/opt/Wisp/Bench/Schbench/bench; fi
+        test -x "$schbench/build/schbench" && test -r "$schbench/build/provenance.json" &&
             test -r Agent/Collector/bench/build/scheduler.bpf.o ||
             { echo "请先在来宾 /opt/Wisp 构建 schbench 和 BPF 采集器" >&2; exit 2; }
         runuser -u wisp -- mkdir -p bench/overnight
@@ -186,16 +192,17 @@ setup=$(
         cd "$work"
         # A calibration bundle can own bench/src. Link only the installed
         # build in that case, never write into the shared guest tree.
-        bench=Bench/Schbench/bench
+        bench=Tests/Bench/Schbench/bench
         if test -d "$bench/src"; then
             bench="$bench/build"
+            schbench="$schbench/build"
         fi
-        runuser -u wisp -- ln -sT "/opt/Wisp/$bench" "$bench"
-        if test -f Tests/transition_probe.py; then
+        runuser -u wisp -- ln -sT "$schbench" "$bench"
+        if test -f Tests/calibration/transition_probe.py; then
             command -v gcc >/dev/null || { echo "切换代价标定需要来宾安装 gcc" >&2; exit 2; }
         fi
         runuser -u wisp -- ln -s /opt/Wisp/Agent/Collector Agent/Collector
-        runuser -u wisp -- cp docs/openeuler-sp3-wisp618/mixtest.vm.json Bench/Mixbench/
+        runuser -u wisp -- cp docs/openeuler-sp3-wisp618/mixtest.vm.json Tests/Bench/Mixbench/
         echo "$work $(date -u +%FT%T.%NZ)"
     '
 )
@@ -205,18 +212,18 @@ if [[ ! $setup =~ ^(/opt/Wisp/bench/overnight/$kind\.[a-zA-Z0-9]{8})\ ([0-9T:.-]
 fi
 work=${BASH_REMATCH[1]}
 guest_time=${BASH_REMATCH[2]}
-mkdir -p bench/overnight
+mkdir -p TestData/overnight
 fetch=(python3 Tests/after_night1.py fetch "${work##*/}")
 runner=(Tests.night1 --output "$work/output" "${mode[@]}")
 if [[ -n $study ]]; then
-    runner=(Tests.calibration_run --study . "${resume_args[@]}" "${delivery_args[@]}" --output "$work/output" --allow-switch)
+    runner=(Tests.calibration.calibration_run --study . "${resume_args[@]}" "${delivery_args[@]}" --output "$work/output" --allow-switch)
 elif [[ -n $candidate ]]; then
     runner=(Tests.competition run --profile showcase --rounds "$rounds" --candidate . --output "$work/output" --allow-switch)
 elif [[ -n $showcase ]]; then
     runner=(Tests.competition run --profile showcase --rounds "$rounds" --calibrated . --output "$work/output" --allow-switch)
 fi
 if [[ -n $snapshots ]]; then
-    fetch=("$review_python" -m Tests.review_rebase "${work##*/}" --fetch --snapshots "$snapshots")
+    fetch=("$review_python" -m Tests.development.review_rebase "${work##*/}" --fetch --snapshots "$snapshots")
 fi
 show_night1_location() {
     echo "来宾结果目录 $work/output"
@@ -224,7 +231,7 @@ show_night1_location() {
     printf ' %q' "${fetch[@]}"
     printf '\n'
 }
-show_night1_location | tee "bench/overnight/${work##*/}.txt"
+show_night1_location | tee "TestData/overnight/${work##*/}.txt"
 trap 'show_night1_location; cleanup_ssh' EXIT
 if [[ $deliver == true || -n $candidate ]]; then
     # Only the initial connection can ask for SSH credentials. Leave the guest
@@ -239,7 +246,7 @@ else
     echo "先按 SSH 提示输入来宾 root 密码，出现 sudo 提示时再输入 wisp 密码。请保持终端和 SSH 连接。"
 fi
 status=0
-python3 Tests/host_capacity.py --guest-time "$guest_time" "bench/overnight/${work##*/}.host.jsonl" \
+python3 Tests/host_capacity.py --guest-time "$guest_time" "TestData/overnight/${work##*/}.host.jsonl" \
     systemd-inhibit --no-ask-password --what=idle:sleep --mode=block \
     --who=Wisp-Night1 --why='openEuler Wisp benchmark' -- \
     gnome-session-inhibit --inhibit=idle --inhibit=suspend \
@@ -263,20 +270,20 @@ if [[ ( -n $snapshots || -n $study || -n $showcase ) &&
         WISP_GUEST="$guest" "${fetch[@]}" || review_status=$?
     fi
     # A diagnostic-only report returns 1, but the archive is already local.
-    if [[ -f bench/overnight/${work##*/}/status.json || -f bench/overnight/${work##*/}/delivery.json ]]; then
+    if [[ -f TestData/overnight/${work##*/}/status.json || -f TestData/overnight/${work##*/}/delivery.json ]]; then
         trap cleanup_ssh EXIT
         if "$deliver"; then
-            python3 -S -m Tests.delivery "bench/overnight/${work##*/}" || review_status=$?
-        elif [[ -n $study && -f bench/overnight/${work##*/}/calibration/report.md ]]; then
-            cat "bench/overnight/${work##*/}/calibration/report.md"
+            python3 -S -m Tests.delivery "TestData/overnight/${work##*/}" || review_status=$?
+        elif [[ -n $study && -f TestData/overnight/${work##*/}/calibration/report.md ]]; then
+            cat "TestData/overnight/${work##*/}/calibration/report.md"
             if [[ $status == 0 ]]; then
                 echo "下一步在 Fedora 运行一轮闭环，预计 50 分钟，另计初始化、切换和恢复。"
-                printf 'WISP_GUEST=%q bash Tests/night1.sh --showcase=bench/overnight/%s --allow-switch\n' "$guest" "${work##*/}"
+                printf 'WISP_GUEST=%q bash Tests/night1.sh --showcase=TestData/overnight/%s --allow-switch\n' "$guest" "${work##*/}"
             fi
-        elif [[ -n $showcase && -f bench/overnight/${work##*/}/plan.json ]]; then
+        elif [[ -n $showcase && -f TestData/overnight/${work##*/}/plan.json ]]; then
             check_args=()
             if [[ -n $candidate ]]; then check_args=(--candidate "$candidate"); fi
-            python3 -S -m Tests.competition report "bench/overnight/${work##*/}" "${check_args[@]}" || review_status=$?
+            python3 -S -m Tests.competition report "TestData/overnight/${work##*/}" "${check_args[@]}" || review_status=$?
         fi
     fi
     if (( status == 0 )); then

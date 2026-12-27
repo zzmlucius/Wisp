@@ -72,10 +72,11 @@ def window_table(record):
     if not record:
         return ""
     rows = []
+    span = record.get("span_s", 55)
     for mode in MODES:
         arm = record["arms"].get(mode)
         if not arm:
-            cells = '<td class="unknown" colspan="12">无可核验窗口</td>'
+            cells = f'<td class="unknown" colspan="{span//5+1}">无可核验窗口</td>'
         else:
             columns = []
             for item in arm["bins"]:
@@ -90,9 +91,10 @@ def window_table(record):
     if timing:
         t = record["after_switch_s"]
         timing.append('末次动作后连续两窗达标的确认时刻为 ' + (f'{t} s' if t else '未观测到'))
-    head = ''.join(f'<th>{i}</th>' for i in range(5, 56, 5))
+    head = ''.join(f'<th>{i}</th>' for i in range(5, span+1, 5))
+    note = '前台全程超出计时预算，前 60 秒已独立核验' if 'span_s' in record else '前台退出超时，仅供诊断'
     return ('<p>' + '<br>'.join(timing) + '</p><small>共同运行起每 5 秒一窗，含首窗。'
-            '✓ 达标　× 超限　* 前台退出超时，仅供诊断</small>'
+            f'✓ 达标　× 超限　* {note}</small>'
             f'<div class="scroll"><table><thead><tr><th>窗末秒</th>{head}<th>达标合计</th></tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table></div>')
 
@@ -155,6 +157,9 @@ def dashboard(plan, rows, summary, label):
     response = summary["response"]
     clock = (f"采集间隔 {plan['sample_interval_ms']} ms　·　开发场景闭环验证"
              if "calibration" in plan or "candidate" in plan else "")
+    if "window" in plan:
+        clock = f"共同启动后前 {plan['window']['score_s']} 秒计分　·　{escape(plan['study'])}"
+    switch_scope = "计分窗内" if "window" in plan else "全程"
     if diagnostic:
         clock += (f"　·　{'一轮核验' if plan['rounds'] == 1 else '三轮对照'}　·　"
                   f"窗口可比 {diagnostic['common']}/{diagnostic['planned']} 段　·　诊断异常 {len(diagnostic['errors'])} 项")
@@ -171,7 +176,7 @@ def dashboard(plan, rows, summary, label):
 <article><h2>Agent 达标率差 · 五方共同有效</h2><div class="insight">{gap(baseline)}</div>相对 Default，救回 {baseline['rescued']} 段，损害 {baseline['harmed']} 段
 <div class="insight">{gap(summary['best_comparisons'][top[0]] if top else {})}</div>相对全程最佳固定策略 <b>{best}</b>
 <p>与 Default 共同达标时后台吞吐变化中位数 <b>{background}</b>（{baseline['progress_n']} 段）</p>
-<p class="note">整段计分包含启动、观测和切换。全程切换 {summary['switches']} 次，异常场次 {len(summary['failed_trials'])}，响应记录异常 {len(response['errors'])} 组，跨界 {response['boundary']} 段，无有效决策 {response['no_decisions']} 段。</p></article></div>
+<p class="note">整段计分包含启动、观测和切换。{switch_scope}切换 {summary['switches']} 次，异常场次 {len(summary['failed_trials'])}，响应记录异常 {len(response['errors'])} 组，跨界 {response['boundary']} 段，无有效决策 {response['no_decisions']} 段。</p></article></div>
 <section><h2>稳态保持与负载变化</h2><p class="note">起点达标且其他合格候选的后台增幅均未超过 {plan['mapping']['min_gain']:.1%} 时看保持。起点超限而有其他策略达标时看抵达，冷启动不计入变化响应。— 表示没有可计机会。抵达不保证整段达标。</p>
 <div class="grid">{''.join(cards)}</div></section>
 <section><div class="row"><h2>逐段对比与 Agent 路径</h2><label>场景　<select id="pick"><option value="">全部</option>{options}</select></label></div>

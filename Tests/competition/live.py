@@ -1,5 +1,6 @@
 """openEuler-only workload and scheduler adapters. No training or offline labels."""
 from contextlib import ExitStack, closing
+import csv
 from dataclasses import asdict
 from datetime import datetime, timezone
 import json
@@ -12,16 +13,16 @@ from types import SimpleNamespace
 
 from Agent import main as agent
 from Agent.Model.policy import load_runtime
-from Agent.Model.Switcher.mapping import MappingConfig
-from Agent.Model.Switcher.online_demo import LAUNCH, stop_child
-from Agent.Model.Switcher.switcher import Switcher
-from Bench.Compile.compilebench_runner.cli import acquire_lock, build_environment, scheduler_specs
-from Bench.Compile.compilebench_runner.control import BatchScheduler
-from Bench.Compile.compilebench_runner.interrupts import Interrupts
-from Bench.Compile.compilebench_runner.metrics import BuildCgroup
-from Bench.Compile.compilebench_runner.policy import Scheduler
-from Bench.Compile.compilebench_runner.system import digest, machine_info, power_error, power_state
-from Bench.Mixbench.mixbench_runner import collector, configuration, results, worker
+from Agent.Switcher.mapping import MappingConfig
+from Agent.Switcher.online_demo import LAUNCH, stop_child
+from Agent.Switcher.switcher import Switcher
+from Tests.Bench.Compile.compilebench_runner.cli import acquire_lock, build_environment, scheduler_specs
+from Tests.Bench.Compile.compilebench_runner.control import BatchScheduler
+from Tests.Bench.Compile.compilebench_runner.interrupts import Interrupts
+from Tests.Bench.Compile.compilebench_runner.metrics import BuildCgroup
+from Tests.Bench.Compile.compilebench_runner.policy import Scheduler
+from Tests.Bench.Compile.compilebench_runner.system import digest, machine_info, power_error, power_state
+from Tests.Bench.Mixbench.mixbench_runner import collector, configuration, results, worker
 from Tests.Finegraintest import queue, restore_noninteractive
 from .plan import directory, identity, phase_settings, read, save, trials
 
@@ -53,6 +54,10 @@ def measure(folder, cfg, evidence, phase):
     row = dict(phase=phase, target_rps=cfg['rps'], back_threads=cfg['back']['threads'],
                front_workers=cfg['front']['worker_threads'], error='')
     try:
+        if cfg.get('_back_probe'):
+            from . import fixed_window
+            fixed_window.measure(folder, evidence, cfg['synchronization'], row)
+            return row
         front, _ = results.parse_front(folder / 'front.log',
             folder / 'front-native.json' if cfg['_front']['_native_json'] else None, cfg['runtime_s'])
         back = results.parse_back(folder / 'back.log')
@@ -60,7 +65,7 @@ def measure(folder, cfg, evidence, phase):
         row.update(actual_rps=front['avg_rps'], request_p99_us=front['request_p99_us'],
                    back_events_s=back['events_s'], total_events=back['total_events'],
                    timing=timing, error=' / '.join(issues))
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, csv.Error, KeyError, TypeError, IndexError) as exc:
         row['error'] = str(exc)
     return row
 
@@ -77,6 +82,8 @@ def phases(folder, configs, owner, interrupts, rows, *, front_environment=None):
             spec['front_environment'] = {'WISP_REQUEST_TRACE': str(stage / 'requests.csv')}
         elif front_environment:
             spec["front_environment"] = front_environment
+        if cfg.get('_back_probe'):
+            spec['back_probe'] = cfg['_back_probe']
         launch, evidence = stage / 'launch.json', stage / 'execution.json'
         save(launch, spec)
         env = dict(build_environment(cfg), LC_ALL='C', LANG='C')
@@ -211,11 +218,11 @@ def run(plan, root, args):
     if cfg['cpus'] != machine['available_cpus'] or cfg['sample_interval_s'] != 1:
         raise ValueError(f"VM 配置需使用全部可用 CPU {machine['available_cpus']} 和 1 秒采集周期")
     if args.mock:
-        from tests.mock_predictor import MockPredictor
+        from Tests.unit.mock_predictor import MockPredictor
         predictor = MockPredictor()
         policy_id, interval_ms = None, args.sample_interval_ms or 1000
         mapping = MappingConfig(**read(args.mapping)) if args.mapping else MappingConfig()
-        paths = [Path(__file__).resolve().parents[2] / 'tests/mock_predictor.py']
+        paths = [Path(__file__).resolve().parents[2] / 'Tests/unit/mock_predictor.py']
     else:
         policy = load_runtime(args.model, args.mapping, args.sample_interval_ms)
         predictor, mapping, paths = policy.predictor, policy.mapping, policy.files
@@ -237,7 +244,7 @@ def run(plan, root, args):
         paths.append(options['bpf_object'])
     root.mkdir(parents=True)
     if 'candidate' in plan:
-        from .. import transition_probe
+        from Tests.calibration import transition_probe
         from . import contract
         item = plan['candidate']
         if (args.mock or item != contract.selected(args.candidate)

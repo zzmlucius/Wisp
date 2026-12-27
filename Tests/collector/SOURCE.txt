@@ -1,0 +1,3 @@
+C 采集器向量、采样时钟及数据质量测试
+入口  make -C Agent/Collector test
+数据  TestData/collector/

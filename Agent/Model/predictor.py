@@ -43,7 +43,7 @@ PredictionResult = Recommendation | NoRecommendation
 
 
 MODEL_DIRECTORIES = {"decision-tree": "tree", "random-forest": "random-forest"}
-DEFAULT_MODELS_DIR = Path(__file__).resolve().parent / "results" / "fedora"
+DEFAULT_MODELS_DIR = Path(__file__).resolve().parents[2] / "TestData/models/fedora"
 
 
 class PolicyPredictor:
@@ -65,7 +65,7 @@ class PolicyPredictor:
         if metadata.get("serialization") == PRESSURE_FORMAT:
             from .outcomes.models import LocalPressure
             from .scoring import ScoredWindow
-            from .Switcher.mapping import validate
+            from Agent.Switcher.mapping import validate
 
             schema = read_json(directory / "feature_schema.json")
             model = LocalPressure.from_portable(read_json(artifact), schema["observation"]["feature_names"],
@@ -159,7 +159,7 @@ class ActionPredictor(PolicyPredictor):
                             shared_hold=getattr(self.model, "shared_hold", False))
 
     def predict_policy(self, current_policy, samples, *, bounds=None) -> PredictionResult:
-        from .Switcher.mapping import select
+        from Agent.Switcher.mapping import select
 
         try:
             window = self.score_actions(current_policy, samples, bounds=bounds)

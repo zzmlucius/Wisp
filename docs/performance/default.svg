@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="652" viewBox="0 0 1080 652" role="img" aria-labelledby="title desc">
+<title id="title">前台延迟与后台吞吐</title>
+<desc id="desc">关闭锁竞争，三轮配对。均值按段等权，全量 P99 和慢请求占比按请求计算。</desc>
+<style>text { font-family: "Segoe UI", "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", sans-serif; font-variant-numeric: tabular-nums; }</style>
+<rect x="1" y="1" width="1078" height="650" rx="16" stroke="#d7e3ea" stroke-width="2" fill="#ffffff"/>
+<rect x="30" y="25" width="6.00" height="28" rx="3" fill="#007d70"/>
+<text x="50.00" y="49" fill="#132f46" font-size="27" font-weight="700" text-anchor="start">前台延迟与后台吞吐</text>
+<rect x="657" y="31" width="28.00" height="14" rx="3" fill="#526d8d"/>
+<text x="696.00" y="46" fill="#132f46" font-size="20" font-weight="400" text-anchor="start">Linux default</text>
+<rect x="893" y="31" width="28.00" height="14" rx="3" fill="#007d70"/>
+<text x="932.00" y="46" fill="#007d70" font-size="20" font-weight="700" text-anchor="start">Wisp</text>
+<rect x="852" y="77" width="202.00" height="512" rx="9" fill="#edf8f5"/>
+<text x="32.00" y="116" fill="#132f46" font-size="22" font-weight="700" text-anchor="start">分段 P99 均值</text>
+<text x="32.00" y="142" fill="#486078" font-size="17" font-weight="400" text-anchor="start">36 段等权 · 毫秒</text>
+<rect x="241" y="95" width="448.00" height="16" rx="4" fill="#eff3f7"/>
+<rect x="241" y="95" width="420.22" height="16" rx="4" fill="#526d8d"/>
+<text x="824.00" y="110" fill="#526d8d" font-size="21" font-weight="700" text-anchor="end">37.52</text>
+<rect x="241" y="125" width="448.00" height="16" rx="4" fill="#eff3f7"/>
+<rect x="241" y="125" width="213.52" height="16" rx="4" fill="#007d70"/>
+<text x="824.00" y="140" fill="#007d70" font-size="21" font-weight="700" text-anchor="end">19.06</text>
+<text x="953.00" y="127" fill="#007d70" font-size="27" font-weight="700" text-anchor="middle">−49.19%</text>
+<rect x="30" y="161" width="800.00" height="1" rx="0" fill="#e1e9ee"/>
+<text x="32.00" y="202" fill="#132f46" font-size="22" font-weight="700" text-anchor="start">全量请求 P99</text>
+<text x="32.00" y="228" fill="#486078" font-size="17" font-weight="400" text-anchor="start">合并所有请求 · 毫秒</text>
+<rect x="241" y="181" width="448.00" height="16" rx="4" fill="#eff3f7"/>
+<rect x="241" y="181" width="435.10" height="16" rx="4" fill="#526d8d"/>
+<text x="824.00" y="196" fill="#526d8d" font-size="21" font-weight="700" text-anchor="end">38.85</text>
+<rect x="241" y="211" width="448.00" height="16" rx="4" fill="#eff3f7"/>
+<rect x="241" y="211" width="231.17" height="16" rx="4" fill="#007d70"/>
+<text x="824.00" y="226" fill="#007d70" font-size="21" font-weight="700" text-anchor="end">20.64</text>
+<text x="953.00" y="213" fill="#007d70" font-size="27" font-weight="700" text-anchor="middle">−46.87%</text>
+<rect x="30" y="247" width="800.00" height="1" rx="0" fill="#e1e9ee"/>
+<text x="32.00" y="288" fill="#132f46" font-size="22" font-weight="700" text-anchor="start">慢请求占比</text>
+<text x="32.00" y="314" fill="#486078" font-size="17" font-weight="400" text-anchor="start">请求延迟超过 30 ms</text>
+<rect x="241" y="267" width="448.00" height="16" rx="4" fill="#eff3f7"/>
+<rect x="241" y="267" width="406.10" height="16" rx="4" fill="#526d8d"/>
+<text x="824.00" y="282" fill="#526d8d" font-size="21" font-weight="700" text-anchor="end">1.450%</text>
+<rect x="241" y="297" width="448.00" height="16" rx="4" fill="#eff3f7"/>
+<rect x="241" y="297" width="83.15" height="16" rx="4" fill="#007d70"/>
+<text x="824.00" y="312" fill="#007d70" font-size="21" font-weight="700" text-anchor="end">0.297%</text>
+<text x="953.00" y="299" fill="#007d70" font-size="27" font-weight="700" text-anchor="middle">−79.52%</text>
+<rect x="30" y="333" width="800.00" height="1" rx="0" fill="#e1e9ee"/>
+<text x="32.00" y="374" fill="#132f46" font-size="22" font-weight="700" text-anchor="start">前台达标率</text>
+<text x="32.00" y="400" fill="#486078" font-size="17" font-weight="400" text-anchor="start">全部 36 段</text>
+<rect x="241" y="353" width="448.00" height="16" rx="4" fill="#eff3f7"/>
+<rect x="241" y="353" width="298.67" height="16" rx="4" fill="#526d8d"/>
+<text x="824.00" y="368" fill="#526d8d" font-size="21" font-weight="700" text-anchor="end">66.67%</text>
+<rect x="241" y="383" width="448.00" height="16" rx="4" fill="#eff3f7"/>
+<rect x="241" y="383" width="398.22" height="16" rx="4" fill="#007d70"/>
+<text x="824.00" y="398" fill="#007d70" font-size="21" font-weight="700" text-anchor="end">88.89%</text>
+<text x="953.00" y="385" fill="#007d70" font-size="22" font-weight="700" text-anchor="middle">+22.22 个百分点</text>
+<rect x="30" y="419" width="800.00" height="1" rx="0" fill="#e1e9ee"/>
+<text x="32.00" y="460" fill="#132f46" font-size="22" font-weight="700" text-anchor="start">负载变化后达标率</text>
+<text x="32.00" y="486" fill="#486078" font-size="17" font-weight="400" text-anchor="start">共 18 段</text>
+<rect x="241" y="439" width="448.00" height="16" rx="4" fill="#eff3f7"/>
+<rect x="241" y="439" width="298.67" height="16" rx="4" fill="#526d8d"/>
+<text x="824.00" y="454" fill="#526d8d" font-size="21" font-weight="700" text-anchor="end">66.67%</text>
+<rect x="241" y="469" width="448.00" height="16" rx="4" fill="#eff3f7"/>
+<rect x="241" y="469" width="423.11" height="16" rx="4" fill="#007d70"/>
+<text x="824.00" y="484" fill="#007d70" font-size="21" font-weight="700" text-anchor="end">94.44%</text>
+<text x="953.00" y="471" fill="#007d70" font-size="22" font-weight="700" text-anchor="middle">+27.78 个百分点</text>
+<rect x="30" y="505" width="800.00" height="1" rx="0" fill="#e1e9ee"/>
+<text x="32.00" y="546" fill="#132f46" font-size="22" font-weight="700" text-anchor="start">后台平均吞吐</text>
+<text x="32.00" y="572" fill="#486078" font-size="17" font-weight="400" text-anchor="start">sysbench 事件 / 秒</text>
+<rect x="241" y="525" width="448.00" height="16" rx="4" fill="#eff3f7"/>
+<rect x="241" y="525" width="389.18" height="16" rx="4" fill="#526d8d"/>
+<text x="824.00" y="540" fill="#526d8d" font-size="21" font-weight="700" text-anchor="end">13,030.6</text>
+<rect x="241" y="555" width="448.00" height="16" rx="4" fill="#eff3f7"/>
+<rect x="241" y="555" width="394.85" height="16" rx="4" fill="#007d70"/>
+<text x="824.00" y="570" fill="#007d70" font-size="21" font-weight="700" text-anchor="end">13,220.4</text>
+<text x="953.00" y="557" fill="#007d70" font-size="27" font-weight="700" text-anchor="middle">+1.46%</text>
+<text x="32.00" y="628" fill="#486078" font-size="18" font-weight="400" text-anchor="start">每行从零起按同一刻度比较，右侧为 Wisp 相对 Linux default 的变化。</text>
+</svg>

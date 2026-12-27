@@ -2,7 +2,7 @@
 from ..features import POLICIES, UnusableWindow, observation_contract, window_vector
 from ..predictor import ActionPredictor
 from ..scoring import ScoredWindow
-from ..Switcher.mapping import validate
+from Agent.Switcher.mapping import validate
 from .models import LocalPressure
 
 

@@ -1,0 +1,3 @@
+模型训练、成对标签、数据隔离、校准和回放的单元测试
+入口  python3 -m unittest discover -s Tests/model
+数据  临时目录，结束后清理

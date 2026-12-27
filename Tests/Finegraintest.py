@@ -15,7 +15,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
-BENCH = ROOT / 'Bench'
+BENCH = ROOT / 'Tests/Bench'
 for name in ('Compile', 'Schbench', 'Mixbench'):
     sys.path.insert(0, str(BENCH / name))
 
@@ -318,14 +318,14 @@ def main(argv=None, *, output_dir=None, authorization=None):
         with ExitStack() as stack:
             lock = acquire_lock()
             stack.callback(os.close, lock)
-            queue_root = ROOT / 'bench/overnight'
+            queue_root = ROOT / 'TestData/overnight'
             queue_root.mkdir(parents=True, exist_ok=True)
             queue_lock = stack.enter_context((queue_root / 'queue.lock').open('a'))
             fcntl.flock(queue_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             interrupts.install()
             stack.callback(interrupts.restore)
             stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')
-            target = output_dir or BENCH / 'Mixbench/bench/results/finegraintest' / f'{stamp}-{os.getpid()}{suffix}'
+            target = output_dir or ROOT / 'TestData/Bench/Mixbench/results/finegraintest' / f'{stamp}-{os.getpid()}{suffix}'
             target.mkdir(parents=True)
             directory = target
             print(f'队列与结果目录 {directory}', flush=True)

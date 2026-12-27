@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+sysroot="${WISP_GUEST_SYSROOT:?}"
+exec /usr/bin/gcc --sysroot="$sysroot" -B"$sysroot/usr/lib64/" \
+  -L"$sysroot/usr/lib64" -Wl,-rpath-link,"$sysroot/usr/lib64" "$@"

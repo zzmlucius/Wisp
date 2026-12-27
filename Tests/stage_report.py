@@ -171,7 +171,7 @@ def report(folders, write_index=False, models=()):
             raise ValueError('请选择同一目录下不同的阶段和时段，重跑时同一时段只选一次')
         seen.add(key)
         if key[0] in staged.INDEPENDENT and models:
-            raise ValueError('独立容量验证请用 Tests.policy_report 核验双时段后回放')
+            raise ValueError('独立容量验证请用 Tests.development.policy_report 核验双时段后回放')
         block = list(block_rows(folder, plan))
         _, attempts = read_attempts(root, rows=block)
         rows.extend(block)

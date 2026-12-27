@@ -13,15 +13,15 @@ Agent/Model/pairwise/prepare_pairwise.py Agent/Model/pairwise/rules.py
 Agent/Model/outcomes/dual_pressure.py Agent/Model/outcomes/base.py Agent/Model/outcomes/models.py
 Agent/Model/outcomes/pressure_tail.py Agent/Model/outcomes/joint.py Agent/Model/outcomes/pass_set.py
 Agent/Model/outcomes/dataset.py Agent/Model/outcomes/partitions.py
-Agent/Model/Switcher/mapping.py Agent/Model/Switcher/online.py Agent/Model/Switcher/online_demo.py
-Agent/Model/Switcher/switcher.py Agent/Model/Switcher/shadow.py Agent/Model/Switcher/observe_replay.py
-Tests/night1.sh Tests/Finegraintest.py Tests/finegrain_queue.py Tests/transition_probe.py Tests/transition_trace.h
-Tests/calibration_window.py Tests/competition/__init__.py Tests/competition/__main__.py
+Agent/Switcher/mapping.py Agent/Switcher/online.py Agent/Switcher/online_demo.py
+Agent/Switcher/switcher.py Agent/Switcher/shadow.py Agent/Switcher/observe_replay.py
+Tests/night1.sh Tests/Finegraintest.py Tests/finegrain_queue.py Tests/calibration/transition_probe.py Tests/calibration/transition_trace.h
+Tests/calibration/calibration_window.py Tests/competition/__init__.py Tests/competition/__main__.py
 Tests/competition/contract.py Tests/competition/plan.py Tests/competition/live.py
 Tests/competition/report.py Tests/competition/response.py Tests/competition/recovery.py
 Tests/competition/showcase.py Tests/competition/dashboard.py
-Bench/Mixbench/mixbench_runner/*.py Bench/Compile/compilebench_runner/*.py
-Bench/Schbench/schbench_runner/*.py
+Tests/Bench/Mixbench/mixbench_runner/*.py Tests/Bench/Compile/compilebench_runner/*.py
+Tests/Bench/Schbench/schbench_runner/*.py
 """.split()
 SCORING = dict(runtime_s=60, cooldown_s=30, latency_limit_us=30000, rps_tolerance=.02)
 CONTROL = '4/8/300'

@@ -1,0 +1,228 @@
+# 从干净仓库复现 Wisp 四调度器评测
+
+本手册适用于 openEuler 24.03 LTS-SP3 x86_64 专用虚拟机和 Fedora 图形桌面宿主。`config.json` 是发布配置。`reference` 保留原始批次的冻结 ID 和核验状态，`checkout_sha256` 校验整理后的源码及策略。移动源码会改变执行协议 ID，重新构建、标定也可能产生不同的程序和策略摘要。请保存本机实际生成的记录。
+
+仓库提供已训练的模型和原成本表。复测不需要训练数据。若只检查发布内容，做到第 1 节即可。完整运行会切换全机调度器，请在空闲的专用来宾中进行，并先保留虚拟机快照和可用的旧启动项。
+
+## 1. Fedora 宿主检查仓库
+
+```bash
+git clone https://github.com/zzmlucius/Wisp.git
+cd Wisp
+git rev-parse HEAD
+cp docs/replay.md.in replay.md
+python3 -B -S -m Tests.four.verify
+python3 -B -S -m Agent --inspect
+bash Tests/four.sh --plan
+(cd docs/openeuler-sp3-wisp618 && sha256sum -c SHA256SUMS)
+```
+
+使用 Python 3.11 或以上。`--inspect` 核对策略并输出采样、驻留及收益参数。`--plan` 只检查试验设计。两者不接管内核。可选的本地回归在安装 GCC、make 后用 `bash Tests/check.sh` 运行。需要完整模型依赖时先在宿主执行以下命令。
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r Agent/Model/requirements-boost.txt
+PYTHON=.venv/bin/python bash Tests/check.sh
+```
+
+## 2. 准备专用来宾
+
+原机采用 KVM、BIOS、host-passthrough、1 插槽 × 14 核 × 1 线程、16 GiB RAM、40 GiB 虚拟磁盘。为内核编译额外预留足够磁盘空间。关闭其他高负载任务，接通交流电，使用 balanced 电源模式。来宾使用 CPU 0–13。自动化使用宿主到来宾的 SSH 管理通道和来宾普通用户 `wisp` 的 sudo 授权。仅在可信的隔离测试网络使用配置好的管理账户。
+
+先在新来宾管理员终端安装依赖并准备目标目录。`/opt/Wisp` 应为空，已有安装请另行备份。历史 RPM 清单见 `docs/openeuler-sp3-wisp618/guest-rpm-versions.txt`。
+
+```bash
+dnf install -y git ca-certificates curl gcc binutils make bc bison flex openssl \
+  openssl-devel elfutils-libelf-devel dwarves dracut perl tar xz zstd grubby \
+  clang bpftool libbpf-devel glibc-devel zlib-devel pkgconf python3 python3-gobject \
+  polkit sysbench sudo openssh-server
+id wisp || useradd -m -G wheel wisp
+passwd wisp
+sudo -l -U wisp
+install -d -o wisp -g wisp /opt/Wisp
+systemctl enable --now sshd
+```
+
+在 Fedora 仓库根目录填写自己的来宾地址。以下命令传输当前 Git 提交，不会打包本机数据、虚拟环境和未提交文件。使用发布的同一提交，两个终端的后续命令分别在各自仓库根目录执行。
+
+```bash
+export WISP_GUEST=root@192.168.122.220
+set -o pipefail
+git archive HEAD | ssh "$WISP_GUEST" 'runuser -u wisp -- tar -xf - -C /opt/Wisp'
+```
+
+在来宾管理员终端安装休眠抑制规则。核实 `sudo -l -U wisp` 允许该用户执行调度控制。系统 Python 需要能够导入 `gi`，来宾启动器使用小写 `-s` 保留系统包目录。
+
+```bash
+cd /opt/Wisp
+install -m 0644 docs/openeuler-sp3-wisp618/49-wisp-benchmark-inhibit.rules /etc/polkit-1/rules.d/
+runuser -u wisp -- systemd-inhibit --what=sleep:idle --mode=block /usr/bin/true
+/usr/bin/python3 -s -c 'from gi.repository import Gio, GLib'
+rpm -q sysbench
+```
+
+## 3. 安装 6.18.66-wisp618 内核
+
+已安装匹配内核的来宾可直接做本节末尾的检查。上游 Linux 6.18.66 使用完整的 Wisp 内核配置，原机未改动上游内核源码。`wisp-vm.patch` 只记录早期 Wisp 脚本的来宾适配，本版本已包括这些适配，无需再打补丁。
+
+以下为原机 BIOS GRUB 流程。先在来宾普通用户终端编译，确保每条校验成功再安装。若使用 UEFI，请按实际引导布局创建等价启动项。
+
+```bash
+set -e
+ref=/opt/Wisp/docs/openeuler-sp3-wisp618
+mkdir -p "$HOME/wisp-kernel"
+cd "$HOME/wisp-kernel"
+curl -fLO https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.66.tar.xz
+echo 'ec20b4abccab56c0656ae93aa869d650b3436edb6a88cf557b66fb44911811a9  linux-6.18.66.tar.xz' | sha256sum -c -
+tar -xJf linux-6.18.66.tar.xz
+cd linux-6.18.66
+cp "$ref/kernel-6.18.66-wisp618.config" .config
+make olddefconfig
+cmp .config "$ref/kernel-6.18.66-wisp618.config"
+release=$(make -s kernelrelease)
+test "$release" = 6.18.66-wisp618
+make -j"$(nproc)" bzImage modules
+sudo make modules_install
+sudo install -m 0644 arch/x86/boot/bzImage "/boot/vmlinuz-$release"
+sudo install -m 0644 System.map "/boot/System.map-$release"
+sudo install -m 0644 .config "/boot/config-$release"
+sudo dracut --force "/boot/initramfs-$release.img" "$release"
+```
+
+在来宾管理员终端配置启动项并检查。保留现有默认内核，重启后在 GRUB 菜单手动选择 Wisp。
+
+```bash
+set -e
+release=6.18.66-wisp618
+image=/boot/vmlinuz-$release
+grub=/boot/grub2/grub.cfg
+flags='cgroup_no_v1=all systemd.unified_cgroup_hierarchy=1 psi=1'
+cp "$grub" "$grub.before-wisp-$(date +%s)"
+if grubby --grub2 --config-file="$grub" --info="$image" | grep -q '^kernel='; then
+    grubby --grub2 --config-file="$grub" --update-kernel="$image" --args="$flags"
+else
+    grubby --grub2 --config-file="$grub" --add-kernel="$image" \
+      --initrd="/boot/initramfs-$release.img" --title="openEuler SP3 $release" --copy-default --args="$flags"
+fi
+grub2-script-check "$grub"
+grubby --grub2 --config-file="$grub" --info="$image"
+```
+
+重启后在来宾普通用户终端核对环境并构建。`CONFIG_PSI_DEFAULT_DISABLED=y` 要求启动参数有 `psi=1`。请检查输出中的引导参数、CPU、BTF、PSI、cgroup v2 及调度器状态。
+
+```bash
+cd /opt/Wisp
+test "$(uname -r)" = 6.18.66-wisp618
+cat /proc/cmdline
+cat /proc/pressure/cpu
+test -r /sys/kernel/btf/vmlinux
+test -f /sys/fs/cgroup/cgroup.controllers
+cat /sys/kernel/sched_ext/state
+cat /sys/kernel/sched_ext/switch_all
+./Tests/Bench/Schbench/build-schbench
+make -C Agent/Collector
+/usr/bin/python3 -s Tests/four/four_preflight.py
+```
+
+四调度器压力模型采用核心采集器。需要调度事件探针的开发实验可在来宾执行 `make -C Agent/Collector bpf BPFTOOL=/usr/sbin/bpftool`。请使用当前来宾的 BTF。
+
+## 4. 在 Fedora 构建并部署 SCX
+
+在宿主仓库根目录继续。需要能访问 SCX 和 Cargo 依赖的网络，或设置 `SCX_SOURCE` 指向已有且包含两个固定提交的 Git 仓库。固定版使用原始源码，预加载版按提交分别打补丁。两个版本的 Bpfland 都可能显示 1.1.4，必须用 `e7b3a21` 对应的提交，LAVD 和 Rusty 使用 `c8ab7bd`。完整提交和程序摘要见 `config.json`。
+
+```bash
+set -euo pipefail
+sudo dnf install git cargo rust gcc clang clang-devel llvm make pkgconf-pkg-config \
+  elfutils-libelf-devel zlib-devel libzstd-devel gnome-session openssh-clients
+command -v gnome-session-inhibit
+command -v systemd-inhibit
+export WISP_GUEST=root@192.168.122.220  # 替换为自己的来宾地址
+mkdir -p bench/preload
+export SCX_SOURCE="$PWD/bench/preload/scx.git"
+if ! test -d "$SCX_SOURCE"; then
+    git clone --bare https://github.com/sched-ext/scx.git "$SCX_SOURCE"
+fi
+export WISP_GUEST_SYSROOT="$PWD/bench/preload/guest-sysroot"
+mkdir -p "$WISP_GUEST_SYSROOT/usr/lib64"
+ln -sfn usr/lib64 "$WISP_GUEST_SYSROOT/lib64"
+ssh "$WISP_GUEST" 'tar -C /usr/lib64 -chf - -- libc.so libc.so.6 libc_nonshared.a libm.so libm.so.6 libmvec.so.1 ld-linux-x86-64.so.2 Scrt1.o crti.o crtn.o libgcc_s.so.1 libelf.so libelf.so.1 libz.so libz.so.1 libzstd.so.1 liblzma.so.5 libbz2.so.1' |
+    tar -xf - -C "$WISP_GUEST_SYSROOT/usr/lib64"
+bash Agent/Preload/four/build.sh --with-fixed
+(cd bench/preload/four && sha256sum -c SHA256SUMS)
+(cd bench/preload/four/fixed && sha256sum -c SHA256SUMS)
+```
+
+原机固定版 LAVD、Rusty 使用 Rust/Cargo 1.99.1，固定版 Bpfland 使用 1.100.0。上述构建脚本使用当前工具链，在不同提交和固定版、预加载版之间隔离构建目录。用 `rustc -Vv`、`cargo -V`、`clang --version` 和 `gcc --version` 记录本机版本，以二进制摘要判断与原批次是否一致。
+
+以下步骤在专用测试来宾安装三种固定策略。已有同名程序请先备份。预加载程序由评测脚本上传，留在独立批次目录。
+
+```bash
+tar -C bench/preload/four/fixed -cf - scx_lavd scx_bpfland scx_rusty SHA256SUMS |
+  ssh "$WISP_GUEST" '
+    set -eu
+    dir=$(mktemp -d)
+    cd "$dir"
+    tar -xf -
+    sha256sum -c SHA256SUMS
+    for name in scx_lavd scx_bpfland scx_rusty; do
+        install -m 0755 "$name" "/usr/local/bin/$name"
+        "/usr/local/bin/$name" --version
+    done'
+bash Tests/four.sh --preview
+```
+
+`--preview` 在宿主核对开发模型、源码、预加载摘要和 12 个方向的测试计划。schbench 使用随库上游源码生成逐请求观测副本。sysbench 1.0.20 使用来宾原生软件包，仅在本批次进程中加载计数探针。探针启动检查失败时请核对 `config.json` 的版本和二进制摘要。
+
+**可选的独立部署**　若希望在来宾仓库根目录直接运行 README 的冻结策略，先在宿主执行以下命令。第一条检查新程序与发布策略是否匹配。仅当检查通过且目标目录不存在时才上传。若摘要不符，跳过这一步，按第 5、6 节生成并使用本机策略。
+
+```bash
+if python3 -B -S -m Agent --check; then
+    tar -C bench/preload/four -cf - scx.rev SHA256SUMS scx_{lavd,bpfland,rusty}_wisp |
+      ssh "$WISP_GUEST" '
+        set -eu
+        cd /opt/Wisp
+        runuser -u wisp -- mkdir -p bench/preload
+        runuser -u wisp -- mkdir bench/preload/four
+        runuser -u wisp -- tar -xf - -C bench/preload/four
+        runuser -u wisp -- python3 -B -S -m Agent --check'
+fi
+```
+
+## 5. 标定与闭环
+
+在 Fedora 图形桌面的终端执行。只核验交接可用 `bash Tests/four.sh --smoke --allow-switch`。下方完整流程已包含该检查，不需要先单独冒烟。
+
+```bash
+bash Tests/four.sh --allow-switch
+```
+
+依次完成 SSH 和来宾 `wisp` 的 sudo 认证。等到提示启动认证完成后保持终端、虚拟机和网络在线。来宾上限 11 小时 30 分，整批上限 11 小时 50 分。若连接中断，使用控制台打印的实际批次名执行 `python3 Tests/after_night1.py fetch showcase.XXXXXXXX`。已存在的本机归档不会被覆盖。
+
+1. 依次核对 12 个有向切换，最后恢复 default。
+2. 在 4/8/300、4/14/300、14/4/650 三组开发点各跑三轮 4×4 对照。第 30 秒请求动作。以 AA 为保持原策略、BB 为保持目标策略、AB 为实际切换，前台损失取 BB 与 AB 的达标秒数之差，后台等效损失取 `30 × (BB 事件数 − AB 事件数) / AA 事件数`。各方向取三轮中位数并截断负值。用动作前数据确定各压力中心。
+3. 固定开发模型权重，写入新成本、调度器版本和摘要。冻结后才运行两组五方对照。三轮中每组均覆盖 A、B、C、ABA、BAB、ACA。每段实际运行 65 秒，自前后台共同启动计前 60 秒，计入识别和切换。前台 P99 ≤ 30 ms 且目标 RPS 偏差 ≤ 2% 为达标。
+4. 保留模型、标定数据、环境、动作和结果。`status.json` 中 `completed` 只表示执行结束。核验是否完整以 `summary.json`、`report.md` 和分组证据为准。
+
+## 6. 复核与独立使用
+
+把以下路径中的批次名换成刚取回的地址。脚本根据原始证据重算报告，会写回派生文件。需要保留旧报告时先复制批次目录。
+
+```bash
+run=showcase.XXXXXXXX
+python3 -B -S -m Tests.four.four_report "TestData/overnight/$run"
+```
+
+查看 `transfer/report.html`、`unseen/report.html` 和 `switches.csv`。对照 README 时以相同的锁配置、轮次、负载轨迹和阶段配对。达标率差按百分点计算，后台变化按 `100 × (Wisp 平均事件率 / default 平均事件率 − 1)` 计算。原始批次 `showcase.HtuaMBi6` 中有两次加锁组稳定确认跨界，重新复核会生成报告并返回 1。该组及两组合计仅供诊断。复测沿用已见过的线程组合。
+
+保留完整批次的来宾可直接使用新标定的模型。确认没有其他测试或 SCX 正在运行，在来宾普通用户终端执行以下命令。
+
+```bash
+run=showcase.XXXXXXXX
+cd "/opt/Wisp/bench/overnight/$run"
+python3 -B -m Agent --policy output/four.json --check
+python3 -B -m Agent --policy output/four.json --allow-switch --seconds 120
+```
+
+新机器重建的程序摘要可能与原批次不同。此时使用本机完成标定的策略和同批的 `bench/preload/four`，不要改写校验值。Ctrl+C 正常退出后核查终端给出的 `final-kernel.json`。归档 `four.json`、`costs.json`、`freeze.json`、`artifacts.json`、`execution.json`、`machine.json`、原始轨迹以及实际使用的程序，便于在本机再次核验。仅复制结果目录无法恢复可执行程序。
+
+原始归档按本机数据管理，不随 Git 分发。持有原批次的读者可额外运行 `python3 -B -S -m Tests.four.verify --archive TestData/overnight/showcase.HtuaMBi6`。要从头重新训练还需开发归档及对应参考模型，参见 `Tests/four/four_study.py` 和 `TestData/catalog.json`。不得把本次五方对照数据用于选择模型或调参。

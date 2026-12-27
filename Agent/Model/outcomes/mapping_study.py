@@ -6,8 +6,8 @@ from statistics import median
 
 from ..data.records import write_csv
 from ..features import POLICIES, write_json
-from ..Switcher.mapping import action_gains, outcome_route
-from ..Switcher.shadow import variants
+from Agent.Switcher.mapping import action_gains, outcome_route
+from Agent.Switcher.shadow import variants
 from .replay import first_action
 from .validation import decision, summary
 

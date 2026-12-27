@@ -12,8 +12,8 @@ from Agent.Model.features import read_json, write_json
 from Agent.Model.policy import check_model, load_runtime
 from Agent.Model.predictor import PolicyPredictor
 from Agent.Model.sampling import INTERVALS_MS
-from Agent.Model.Switcher.mapping import MappingConfig
-from Agent.Model.Switcher.online import check_environment, decide_online, fixed_observer, observation_schema
+from Agent.Switcher.mapping import MappingConfig
+from Agent.Switcher.online import check_environment, decide_online, fixed_observer, observation_schema
 
 
 def collector_options(build, models):
@@ -61,12 +61,12 @@ def monitor(args, predictor, out, switcher, collector, interrupts, cfg, *, shado
 
 
 def run(args, predictor, source, *, mapping, policy_id=None):
-    from Agent.Model.Switcher.switcher import Switcher
-    from Bench.Compile.compilebench_runner.cli import acquire_lock, scheduler_specs
-    from Bench.Compile.compilebench_runner.control import BatchScheduler
-    from Bench.Compile.compilebench_runner.interrupts import Interrupts
-    from Bench.Compile.compilebench_runner.policy import Scheduler
-    from Bench.Mixbench.mixbench_runner import collector
+    from Agent.Switcher.switcher import Switcher
+    from Tests.Bench.Compile.compilebench_runner.cli import acquire_lock, scheduler_specs
+    from Tests.Bench.Compile.compilebench_runner.control import BatchScheduler
+    from Tests.Bench.Compile.compilebench_runner.interrupts import Interrupts
+    from Tests.Bench.Compile.compilebench_runner.policy import Scheduler
+    from Tests.Bench.Mixbench.mixbench_runner import collector
 
     shadows = [PolicyPredictor.load(path) for path in args.shadow_model]
     for model in [predictor, *shadows]:

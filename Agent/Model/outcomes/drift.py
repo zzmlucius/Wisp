@@ -81,7 +81,7 @@ def matched(history, new):
 def tail_breakdown(model_dir, schema, env, rows, new, split, threads):
     """Use a frozen model from the new archive to locate above-range cases in history."""
     from ..predictor import PolicyPredictor
-    from ..Switcher.mapping import MappingConfig
+    from Agent.Switcher.mapping import MappingConfig
     from .validation import absolute_scores, decision_sources, evaluate_partition
 
     meta = read_json(model_dir / "model_metadata.json")

@@ -7,7 +7,7 @@ from ..data.records import read_csv
 from ..features import UnusableWindow, read_json, window_vector
 from ..pairwise.prepare_pairwise import observed_window, relative
 from ..scoring import ScoredWindow
-from ..Switcher.mapping import Gate, NS, infer
+from Agent.Switcher.mapping import Gate, NS, infer
 
 
 @dataclass(frozen=True)

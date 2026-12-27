@@ -1,0 +1,90 @@
+--- a/scheds/rust/scx_rusty/src/main.rs
++++ b/scheds/rust/scx_rusty/src/main.rs
+@@ -54,6 +54,7 @@
+ use scx_utils::scx_enums;
+ use scx_utils::scx_ops_attach;
+ use scx_utils::scx_ops_load;
++mod wisp;
+ use scx_utils::scx_ops_open;
+ use scx_utils::uei_exited;
+ use scx_utils::uei_report;
+@@ -94,6 +95,9 @@
+ /// limitation will be removed in the future.
+ #[derive(Debug, Parser)]
+ struct Opts {
++    #[clap(long, hide = true)]
++    wisp_preload: bool,
++
+     /// Scheduling slice duration for under-utilized hosts, in microseconds.
+     #[clap(short = 'u', long, default_value = "20000")]
+     slice_us_underutil: u64,
+@@ -356,7 +360,9 @@
+ }
+ 
+ impl<'a> Scheduler<'a> {
+-    fn init(opts: &Opts, open_object: &'a mut MaybeUninit<OpenObject>) -> Result<Self> {
++    fn init(opts: &Opts, open_object: &'a mut MaybeUninit<OpenObject>,
++            shutdown: &Arc<AtomicBool>) -> Result<Option<Self>> {
++        let init_start = std::time::Instant::now();
+         // Open the BPF prog first for verification.
+         let mut skel_builder = BpfSkelBuilder::default();
+         skel_builder.obj_builder.debug(opts.verbose > 0);
+@@ -450,8 +456,22 @@
+         rodata.rusty_perf_mode = opts.perf;
+ 
+         // Attach.
++        let load_start = std::time::Instant::now();
+         let mut skel = scx_ops_load!(skel, rusty, uei)?;
++        let arena_start = std::time::Instant::now();
++        let peer = if opts.wisp_preload {
++            let Some(stream) = wisp::wait(init_start, load_start, arena_start, shutdown)? else {
++                return Ok(None);
++            };
++            Some(stream)
++        } else {
++            None
++        };
++        let attach_start = std::time::Instant::now();
+         let struct_ops = Some(scx_ops_attach!(skel, rusty)?);
++        if let Some(peer) = peer {
++            wisp::attached(peer, attach_start, shutdown.clone())?;
++        }
+         let stats_server = StatsServer::new(stats::server_data()).launch()?;
+ 
+         for (id, dom) in domains.doms().iter() {
+@@ -465,7 +485,7 @@
+         // Other stuff.
+         let proc_reader = procfs::ProcReader::new();
+ 
+-        Ok(Self {
++        Ok(Some(Self {
+             skel,
+             struct_ops, // should be held to keep it attached
+ 
+@@ -489,7 +509,7 @@
+                 opts.slice_us_overutil * 1000,
+             )?,
+             stats_server,
+-        })
++        }))
+     }
+ 
+     fn cluster_stats(&self, sc: &StatsCtx, node_stats: BTreeMap<usize, NodeStats>) -> ClusterStats {
+@@ -687,9 +707,15 @@
+ 
+     let mut open_object = MaybeUninit::uninit();
+     loop {
+-        let mut sched = Scheduler::init(&opts, &mut open_object)?;
+-        if !sched.run(shutdown.clone())?.should_restart() {
++        let Some(mut sched) = Scheduler::init(&opts, &mut open_object, &shutdown)? else {
+             break;
++        };
++        let restart = sched.run(shutdown.clone())?.should_restart();
++        if opts.wisp_preload {
++            break;
++        }
++        if !restart {
++            break;
+         }
+     }
+     Ok(())

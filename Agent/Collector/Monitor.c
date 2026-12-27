@@ -283,6 +283,65 @@ static int cpu_compare(const void *key, const void *value)
     return int_compare(key, &((const Cpu *)value)->id);
 }
 
+/* A subsecond read must not advance any rate counter or BPF baseline. */
+Metric read_runnable(MonitorContext *ctx)
+{
+    Metric result = {.status = MON_READ_ERROR, .value = NAN};
+    CpuList online = {0};
+    if (stamp(ctx, &result.window.start_ns))
+        return result;
+    MonitorStatus status = online_cpus(ctx, "/sys/devices/system/cpu/online", &online);
+    FILE *file = status == MON_OK && online.count ? system_file(ctx, "/proc/stat") : NULL;
+    if (file) {
+        char *line = NULL;
+        size_t cap = 0;
+        while (getline(&line, &cap, file) >= 0) {
+            if (strncmp(line, "procs_running ", 14))
+                continue;
+            const char *p = line + 14;
+            uint64_t count;
+            if (number(&p, &count)) {
+                result.value = (double)count / online.count;
+                result.status = MON_OK;
+            }
+            break;
+        }
+        free(line);
+        fclose(file);
+    }
+    free(online.ids);
+    if (stamp(ctx, &result.window.end_ns))
+        result.status = MON_READ_ERROR;
+    return result;
+}
+
+void aggregate_runnable(double *value, SampleMeta *meta, const Metric *points, uint64_t previous_ns)
+{
+    double sorted[RUNNABLE_SAMPLES];
+    bool valid = true;
+    for (int i = 0; i < RUNNABLE_SAMPLES; i++) {
+        MonitorWindow win = points[i].window;
+        meta->runnable_windows[i] = win;
+        meta->runnable_values[i] = sorted[i] = points[i].value;
+        /* Discard missed slots rather than substituting a burst of late reads. */
+        uint64_t gap = win.start_ns - previous_ns;
+        if (points[i].status != MON_OK || !isfinite(sorted[i]) ||
+            !win.start_ns || win.end_ns < win.start_ns ||
+            gap < 125000000 || gap > 375000000 ||
+            (i && win.start_ns < points[i-1].window.end_ns))
+            valid = false;
+        previous_ns = win.start_ns;
+    }
+    meta->window[IND_RUNNABLE] = (MonitorWindow){points[0].window.start_ns,
+                                                points[RUNNABLE_SAMPLES-1].window.end_ns};
+    meta->status[IND_RUNNABLE] = valid ? MON_OK : MON_INCOMPLETE;
+    *value = NAN;
+    if (valid) {
+        qsort(sorted, RUNNABLE_SAMPLES, sizeof(double), double_compare);
+        *value = sorted[(RUNNABLE_SAMPLES-1)/2];
+    }
+}
+
 static void read_stat(MonitorContext *ctx, Metric *m)
 {
     free(ctx->current_cpus.ids);
@@ -708,6 +767,7 @@ MonitorContext *MonitorCreate(const MonitorConfig *cfg)
     }
 
     ctx->stop_flag = cfg->stop_flag;
+    ctx->runnable_median = cfg->runnable_median;
     strcpy(ctx->sched_status, "not_configured");
     strcpy(ctx->rq_status, cfg->bpf_object && !cfg->runqueue_verified ? "unverified" : "not_configured");
     if (!cfg->bpf_object)
