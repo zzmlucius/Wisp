@@ -1,0 +1,7 @@
+比赛演示，真实 default 与 Wisp 两组 A→B 对照。
+Fedora 入口 bash Tests/demo.sh --allow-switch，预览 bash Tests/demo.sh --plan。
+使用已冻结的四调度器模型及来宾中摘要匹配的预加载程序，无需重新标定。
+负载时间 260 秒，认证、初始化、清理及取回另计，通常约 5 分钟。
+报告自动取回至 TestData/overnight/showcase.XXXXXXXX/report.html 并尝试在宿主浏览器打开。
+归档 status.json 的 study 为 video-demo，不属于正式泛化结果，不用于训练或 README 性能统计。
+只展示实际测量，不保证改善或触发切换。缺少部署制品时按 docs/replay.md.in 准备。

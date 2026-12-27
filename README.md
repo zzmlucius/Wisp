@@ -235,3 +235,17 @@ bash Tests/night1.sh --boundary --preview
 去掉 `--preview` 后逐批执行，分别采集初测与粗测、边界点。正式采集会改变来宾调度器。用 `python3 Tests/after_night1.py status` 查看状态，按终端打印的 `python3 Tests/after_night1.py fetch night1.XXXXXXXX` 取回各批次。历史混合负载矩阵可用 `python3 Tests/Finegraintest.py --list-groups` 查看。
 
 [权重重建程序](Agent/Model/train_four.py)只读取[冻结配置](config.json)中 `model.training_inputs` 指定的三组原始开发归档。持有这些归档时，执行 `python3 -B -S -m Agent.Model.train_four` 可在 `TestData/models/four-study/` 重建并校验开发快照。新采集的批次不会自动替换原归档，最终泛化数据不参与训练。
+
+## 短时运行与报告
+
+启动 openEuler 虚拟机，在 Fedora 仓库根目录执行以下命令。
+
+```bash
+bash Tests/demo.sh --allow-switch
+```
+
+脚本依次运行 Linux default 和 Wisp 的 A→B 对照，共 260 秒负载时间，认证、初始化和取回另计。终端每 10 秒打印进度与当前策略，实际切换确认后打印目标、生效及确认耗时。结束后自动取回并打开 `TestData/overnight/showcase.XXXXXXXX/report.html`，展示本次 P99、后台吞吐和切换记录。使用来宾已有、与冻结策略匹配的预加载程序，无需重新标定。结果取自单轮实际运行。
+
+### 视频演示
+通过网盘分享的文件：演示视频.mp4
+链接: https://pan.baidu.com/s/1LVg66am5yuEMip2fRi4EsQ?pwd=u5re 提取码: u5re
