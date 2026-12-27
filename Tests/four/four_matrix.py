@@ -13,16 +13,30 @@ from Agent.Switcher import runtime
 from Agent.Preload.four.artifacts import scheduler_manifest
 from Agent.Switcher.gate import PROFILES, center, pressure
 from Agent.Model.four import CONFIG, DIRECTIONS, load
-from Tests.preload import runnable_study
+from Tests.four import runnable_study
 from Tests.competition import fixed_window, live, plan, recovery
 from Tests.competition.response import NS
-from Tests.calibration.transition_study import transition
 
 POINTS = dict(steady='4/8/300', background='4/14/300', foreground='14/4/650')
 REPEATS = 3
 HORIZON = 30
 D, L, B, R = plan.FIXED
 TOUR = (D, L, D, B, D, R, L, B, L, R, B, R, D)
+
+
+def transition(owner, source, target, folder):
+    """Keep A→A and B→B continuously running. Never reload the held scheduler."""
+    controller = owner.controller
+    controller.verify(owner.state)
+    begin = time.monotonic_ns()
+    if source != target:
+        if controller.active:
+            error = controller.stop()
+            if error:
+                raise RuntimeError(error)
+        owner.state = controller.select(target, folder / "switch.log")
+    controller.verify(owner.state)
+    return dict(begin_ns=begin, confirmed_ns=time.monotonic_ns(), after=owner.state)
 
 
 def schedule():
@@ -194,6 +208,13 @@ def estimate_point(rows):
     return dict(point=rows[0]['point'], centers=centers, trials=raw, costs=costs)
 
 
+def aggregate_costs(by_profile):
+    """The fallback when multiple pressure centers are equally close."""
+    return {direction: {metric: median(p['costs'][direction][metric] for p in by_profile.values())
+                        for metric in ('front_loss_s', 'back_loss_s')}
+            for direction in sorted(DIRECTIONS)}
+
+
 def estimate(rows):
     def key(r):
         return r['profile'], r['point'], r['repeat'], r['source'], r['target']
@@ -203,8 +224,7 @@ def estimate(rows):
         raise ValueError('三个开发负载分别需要三轮完整 4×4 对照')
     by_profile = {name: estimate_point([r for r in rows if r['profile'] == name])
                   for name in PROFILES}
-    costs = {d: {k: median(profile['costs'][d][k] for profile in by_profile.values())
-                 for k in ('front_loss_s', 'back_loss_s')} for d in sorted(DIRECTIONS)}
+    costs = aggregate_costs(by_profile)
     return dict(horizon_s=HORIZON, profiles=by_profile, costs=costs, evidence_id=plan.identity(rows))
 
 

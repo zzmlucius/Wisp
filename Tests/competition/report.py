@@ -5,9 +5,7 @@ from statistics import median
 
 from .plan import FIXED, MODES, directory, identity, phase_settings, read, save, trajectories
 
-LABELS = {'synthetic': '模拟数据，仅用于验证流程',
-          'rehearsal': '虚拟机联调，脚本指定切换，仅验证流程',
-          'live': '真实 Agent 实测'}
+LABELS = {'live': '真实 Agent 实测'}
 
 
 def number(value):
@@ -15,15 +13,11 @@ def number(value):
 
 
 def validate_plan(plan):
-    if 'calibration' in plan:
-        binding = plan['calibration']
-        if (plan['profile'] != 'showcase' or plan['source'] != 'live'
-                or not binding['policy_id'] or plan['policy_id'] != binding['policy_id']
-                or plan['sample_interval_ms'] != binding['sample_interval_ms']
-                or plan['points'] != binding['points']):
-            raise ValueError('闭环计划与标定结果不匹配')
+    if (plan['profile'] != 'showcase' or plan['source'] != 'live' or 'window' not in plan
+            or plan.get('study') not in ('unseen', 'transfer') or plan['rounds'] != 3):
+        raise ValueError('需要最终泛化测试的真实闭环计划')
     # The recorded permutation is authoritative across Python versions.
-    if plan['profile'] == 'showcase' and (not plan.get('points') or plan.get('response_version') != 1):
+    if not plan.get('points') or plan.get('response_version') != 1:
         raise ValueError('典型场景缺少负载点或闭环时钟版本')
     expected = list(trajectories(plan['profile'], plan.get('points')))
     size = len(expected)
@@ -35,7 +29,7 @@ def validate_plan(plan):
         raise ValueError('计划版本、顺序或前台门槛异常')
     for offset in range(0, len(plan['blocks']), size):
         blocks = plan['blocks'][offset:offset + size]
-        if any(('back_threads' in b) != (plan['profile'] in ('return', 'showcase')) for b in blocks):
+        if any('back_threads' not in b for b in blocks):
             raise ValueError('后台线程轨迹与配置不符')
         actual = [{k: v for k, v in b.items() if k not in ('id', 'repeat', 'order')} for b in blocks]
         if sorted(map(identity, actual)) != sorted(map(identity, expected)):
@@ -49,9 +43,6 @@ def validate_plan(plan):
 def load(root):
     plan = read(root / 'plan.json')
     validate_plan(plan)
-    if 'candidate' in plan:
-        from .contract import validate_record
-        validate_record(root, plan)
     key = identity(plan)
     rows, failures = [], []
     switches = decisions = 0
@@ -63,7 +54,7 @@ def load(root):
                 raise ValueError(f'{path} 与计划不匹配')
             completed = trial and trial['status'] == 'completed' and trial['restored'] is True
             problem = ''
-            if completed and mode == 'auto' and any(k in plan for k in ('calibration', 'candidate', 'window')):
+            if completed and mode == 'auto' and 'window' in plan:
                 try:
                     context = read(path.parent / 'trajectory.json')
                     meta = read(path.parent / 'workload-meta.json')
@@ -168,14 +159,12 @@ def summarize(rows, *, overall=True):
     return result
 
 
-def summarize_stages(profile, rows):
-    field = 'back_threads' if profile == 'return' else 'target_rps'
+def summarize_stages(rows):
     levels = {}
     for row in rows:
         key = row['block'], row['phase']
         # A named workload can change both thread counts and the offered rate.
-        scenario = row.get('scenario')
-        level = scenario[row['phase'] - 1] if scenario else row[field]
+        level = row['scenario'][row['phase'] - 1]
         if levels.setdefault(key, level) != level:
             raise ValueError(f'第 {key[0]} 组第 {key[1]} 段的负载标记不一致')
     groups = {}
@@ -186,12 +175,7 @@ def summarize_stages(profile, rows):
         else:
             previous = levels[block, phase - 1]
             current = levels[block, phase]
-            if current == previous:
-                stage = 'steady'
-            elif row.get('scenario'):
-                stage = f'to_{current}'
-            else:
-                stage = 'up' if current > previous else 'down'
+            stage = 'steady' if current == previous else f'to_{current}'
         groups.setdefault(stage, []).append(row)
     return {key: summarize(group, overall=False) for key, group in groups.items()}
 
@@ -264,30 +248,20 @@ def render(plan, summary):
              f"以内且请求 p99 ≤ {plan['latency_limit_us']/1000:g} ms 才计为达标。", '',
              f"共计划 {summary['planned']} 段，五方可比 {summary['common']} 段。"
              f"{scope}记录 {summary['decisions']} 次有效决策，切换 {summary['switches']} 次。", '']
-    if plan['source'] != 'synthetic':
-        lines += [f"内核 `{plan['kernel']}`，{len(plan['cpus'])} 个 CPU，策略来源 `{plan['model']}`。", '']
+    lines += [f"内核 `{plan['kernel']}`，{len(plan['cpus'])} 个 CPU，策略来源 `{plan['model']}`。", '']
     if plan.get('policy_id'):
         lines += [f"冻结策略 `{plan['policy_id']}`，原始采集间隔 {plan['sample_interval_ms']} ms。", '']
-    if 'candidate' in plan or 'window' in plan:
-        note = '使用开发场景，不能替代未见配置盲测。'
-        if 'window' in plan:
-            note = (f"未知负载 {plan['study']}。每段运行 65 秒，从前后台共同启动起计前 60 秒，"
-                    "包含初始识别和切换。全程原生结果见 phases.csv 的 native 列。")
-        lines += [f"冻结协议 `{summary['protocol_id']}`。" + note,
-                  summary['assessment'], '',
-                  '每轮在五方共同有效的阶段内比较。全程最佳固定策略按所有轮次选定，平局全部保留。',
-                  '', '| 轮次 | 可比段 | default | LAVD | Bpfland | Rusty | Agent |',
-                  '|---|---:|---:|---:|---:|---:|---:|']
-        for repeat, row in summary['by_repeat'].items():
-            passed = ' | '.join(str(row['common_pass'][m]) for m in MODES)
-            lines.append(f"| {repeat} | {row['common']}/{row['planned']} | {passed} |")
-        lines.append('')
-    if 'calibration' in plan:
-        lines += [f"标定报告 `{plan['calibration']['id']}`。使用开发阶段选定的两个场景点，仅验证闭环行为。", '']
-    if plan['profile'] == 'smoke':
-        lines += ['短测仅验证执行和分析流程。', '']
-    if plan['profile'] == 'return':
-        lines += ['回切开发轨迹来自首晚已知配置，不能计入盲测。固定 1050 RPS，后台线程在 14 和 4 之间变化。', '']
+    note = (f"未知负载 {plan['study']}。每段运行 65 秒，从前后台共同启动起计前 60 秒，"
+            "包含初始识别和切换。全程原生结果见 phases.csv 的 native 列。")
+    lines += [f"冻结协议 `{summary['protocol_id']}`。" + note,
+              summary['assessment'], '',
+              '每轮在五方共同有效的阶段内比较。全程最佳固定策略按所有轮次选定，平局全部保留。',
+              '', '| 轮次 | 可比段 | default | LAVD | Bpfland | Rusty | Agent |',
+              '|---|---:|---:|---:|---:|---:|---:|']
+    for repeat, row in summary['by_repeat'].items():
+        passed = ' | '.join(str(row['common_pass'][m]) for m in MODES)
+        lines.append(f"| {repeat} | {row['common']}/{row['planned']} | {passed} |")
+    lines.append('')
     if summary['common'] < summary['planned']:
         lines += ['**存在缺测。** 成对比较仅含双方有效的对应阶段，各行分母可能不同。详见 phases.csv。', '']
     lines += ['## 重点对照', '', '### 默认策略（双方有效）', '',
@@ -341,14 +315,12 @@ def render(plan, summary):
                 lines.append(f"- {title} {w['loss']:.4g}{unit}。{scene}第 {w['block']} 组第 {w['phase']} 段，"
                              f"目标 {w['target_rps']} RPS{threads}。[auto]({w['auto_path']}) / "
                              f"[default]({w['default_path']})")
-    axis = '后台线程数' if plan['profile'] == 'return' else '目标 RPS'
     stages = summary['by_stage']
     targets = sorted(k for k in stages if k.startswith('to_'))
-    rule = '按切换后的目标负载分类' if targets else f'按{axis}的变化方向分类'
     lines += ['', '## 分阶段对照', '',
-              f'每组首段为起始，后续{rule}。'
+              '每组首段为起始，后续按切换后的目标负载分类。'
               '表内可比段只要求对照双方数据有效。“—”表示无法计算该比率。']
-    labels = [('start', '起始'), ('up', '升压'), ('down', '降压'), ('steady', '持平')]
+    labels = [('start', '起始'), ('steady', '持平')]
     labels.extend((k, f'转入 {k[3:]}') for k in targets)
     for key, title in labels:
         stage = stages.get(key)
@@ -374,9 +346,7 @@ def generate(root):
     summary = dict(source=plan['source'], plan_id=identity(plan), **stats, **summarize(rows))
     if plan.get('policy_id'):
         summary.update(policy_id=plan['policy_id'], sample_interval_ms=plan['sample_interval_ms'])
-    if 'calibration' in plan:
-        summary['calibration'] = plan['calibration']
-    summary['by_stage'] = summarize_stages(plan['profile'], rows)
+    summary['by_stage'] = summarize_stages(rows)
     summary['worst_vs_default'] = worst_vs_default(plan, rows)
     if plan.get('response_version') == 1:
         from .response import analyze
@@ -384,15 +354,12 @@ def generate(root):
     if plan['profile'] == 'showcase':
         from .showcase import scenarios
         summary['scenarios'] = scenarios(plan, rows, summary['response'])
-    if 'candidate' in plan or 'window' in plan:
+    if 'window' in plan:
         from .recovery import analyze as recovery
-        if 'window' in plan:
-            summary.update(protocol_id=plan['execution_id'], window=plan['window'])
-            for key in ('decisions', 'switches'):
-                summary['logged_' + key] = summary[key]
-                summary[key] = sum(r['window_' + key] for r in summary['response']['records'])
-        else:
-            summary['protocol_id'] = plan['candidate']['id']
+        summary.update(protocol_id=plan['execution_id'], window=plan['window'])
+        for key in ('decisions', 'switches'):
+            summary['logged_' + key] = summary[key]
+            summary[key] = sum(r['window_' + key] for r in summary['response']['records'])
         summary['recovery'] = recovery(root, plan, rows, summary['response'])
         summary['by_repeat'] = {str(n): summarize([r for r in rows if r['repeat'] == n], overall=False)
                                 for n in range(1, plan['rounds']+1)}
@@ -400,8 +367,6 @@ def generate(root):
                 or summary['response']['no_decisions'] or summary['recovery']['errors']
                 or ('window' in plan and summary['response']['boundary'])):
             summary['assessment'] = '证据不完整，结果仅作诊断。'
-        elif plan['rounds'] == 1:
-            summary['assessment'] = '一轮核验完成，仅用于检查行为与测量链路。'
         else:
             passed = summary['common_pass']
             delta = passed['auto'] - max(passed[m] for m in FIXED)

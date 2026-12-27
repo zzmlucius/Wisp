@@ -1,1 +1,1 @@
-"""Single-build benchmarking under the user's current Linux scheduler."""
+"""Shared Linux scheduler control, resource accounting and workload helpers."""

@@ -1,10 +1,6 @@
 """openEuler-only workload and scheduler adapters. No training or offline labels."""
 from contextlib import ExitStack, closing
 import csv
-from dataclasses import asdict
-from datetime import datetime, timezone
-import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -12,10 +8,7 @@ import time
 from types import SimpleNamespace
 
 from Agent import main as agent
-from Agent.Model.policy import load_runtime
-from Agent.Switcher.mapping import MappingConfig
 from Agent.Switcher.online_demo import LAUNCH, stop_child
-from Agent.Switcher.switcher import Switcher
 from Tests.Bench.Compile.compilebench_runner.cli import acquire_lock, build_environment, scheduler_specs
 from Tests.Bench.Compile.compilebench_runner.control import BatchScheduler
 from Tests.Bench.Compile.compilebench_runner.interrupts import Interrupts
@@ -23,8 +16,8 @@ from Tests.Bench.Compile.compilebench_runner.metrics import BuildCgroup
 from Tests.Bench.Compile.compilebench_runner.policy import Scheduler
 from Tests.Bench.Compile.compilebench_runner.system import digest, machine_info, power_error, power_state
 from Tests.Bench.Mixbench.mixbench_runner import collector, configuration, results, worker
-from Tests.Finegraintest import queue, restore_noninteractive
-from .plan import directory, identity, phase_settings, read, save, trials
+from Tests.Finegraintest import queue
+from .plan import FIXED, directory, identity, read, save
 
 
 def default_state(reader):
@@ -135,8 +128,10 @@ def phases(folder, configs, owner, interrupts, rows, *, front_environment=None):
         save(stage / 'metrics.json', row)
 
 
-def run_arm(folder, mode, configs, predictor, mapping, options, interrupts, record, interval_ms):
-    """One Agent lifetime per trajectory. Fixed arms never start its collector."""
+def run_arm(folder, mode, configs, interrupts, record):
+    """Fixed arms never start the Agent or its collector."""
+    if mode not in FIXED:
+        raise ValueError(f'不是固定策略 {mode}')
     reader = Scheduler()
     initial = default_state(reader)
     record['initial'] = initial
@@ -148,27 +143,14 @@ def run_arm(folder, mode, configs, predictor, mapping, options, interrupts, reco
                 timeout=cfg['scheduler_timeout_s'], settle=cfg['scheduler_settle_s'])
             stack.callback(controller.close)
             controller.open()
-        if mode == 'auto':
-            owner = Switcher(controller, folder / 'scheduler.log', mapping=mapping)
-        else:
-            state = initial if mode == 'default' else controller.select(mode, folder / 'scheduler.log')
-            owner = SimpleNamespace(controller=controller, state=state)
+        state = initial if mode == 'default' else controller.select(mode, folder / 'scheduler.log')
+        owner = SimpleNamespace(controller=controller, state=state)
         start = time.monotonic()
         sequence = stack.enter_context(closing(phases(folder, configs, owner, interrupts, record['phases'])))
-        if mode == 'auto':
-            agent.monitor(SimpleNamespace(seconds=0, mode='auto'), predictor, folder, owner,
-                          collector, interrupts, dict(cpus=cfg['cpus'], sample_interval_s=interval_ms/1000,
-                                                      collector=options),
-                          keep_running=lambda: next(sequence, False))
-            events = [json.loads(line) for line in (folder / 'decisions.jsonl').read_text().splitlines()]
-            record.update(decisions=sum(e['action'] != 'discard' and e['predicted_policy'] is not None
-                                        for e in events),
-                          switches=sum(e['action'] == 'switched' for e in events))
-        else:
-            while next(sequence, False):
-                interrupts.check()
-                controller.verify(owner.state)
-                time.sleep(0.05)
+        while next(sequence, False):
+            interrupts.check()
+            controller.verify(owner.state)
+            time.sleep(0.05)
         record['wall_s'] = time.monotonic() - start
         controller.verify(owner.state)
         if len(record['phases']) != len(configs):
@@ -179,17 +161,14 @@ def run_arm(folder, mode, configs, predictor, mapping, options, interrupts, reco
                 raise RuntimeError(issue)
 
 
-def trial(plan, block, mode, root, *args):
+def trial(plan, block, mode, root, configs, interrupts):
     folder = directory(root, block, mode)
     folder.mkdir(parents=True)
     row = dict(plan_id=identity(plan), block=block['id'], mode=mode, status='failed',
                decisions=0, switches=0, phases=[], restored=False)
     try:
         try:
-            run_arm(folder, mode, *args, row, plan.get('sample_interval_ms', 1000))
-            if (plan['source'] == 'rehearsal' and mode == 'auto' and not row['switches']
-                    and block.get('scenario') not in ('A', 'B')):
-                raise RuntimeError('联调期间没有验证到实际切换，请检查 decisions.jsonl')
+            run_arm(folder, mode, configs, interrupts, row)
         finally:
             row['final'] = default_state(Scheduler())
             row['restored'] = True
@@ -199,111 +178,3 @@ def trial(plan, block, mode, root, *args):
         raise
     finally:
         save(folder / 'result.json', row)
-
-
-def run(plan, root, args):
-    if not args.allow_switch or os.getuid() == 0:
-        raise ValueError('真实实验需要普通用户和显式 --allow-switch')
-    machine = machine_info()
-    if (machine['uname'][2] != '6.18.66-wisp618'
-            or 'openEuler 24.03 (LTS-SP3)' not in (machine['os_release'] or '')):
-        raise RuntimeError('实测需要 openEuler 24.03 LTS-SP3 和 6.18.66-wisp618')
-    default_state(Scheduler())
-    settings = {s for block in plan['blocks'] for s in phase_settings(block)}
-    configs = {key: workload_config(args.config, root, key) for key in sorted(settings)}
-    cfg = next(iter(configs.values()))
-    if plan['profile'] == 'return' and (cfg['front']['worker_threads'] != 14
-            or cfg['front']['message_threads'] != 1 or len(cfg['cpus']) != 14):
-        raise ValueError('回切开发轨迹需要 14 个 CPU、1 个消息线程和 14 个前台工作线程')
-    if cfg['cpus'] != machine['available_cpus'] or cfg['sample_interval_s'] != 1:
-        raise ValueError(f"VM 配置需使用全部可用 CPU {machine['available_cpus']} 和 1 秒采集周期")
-    if args.mock:
-        from Tests.unit.mock_predictor import MockPredictor
-        predictor = MockPredictor()
-        policy_id, interval_ms = None, args.sample_interval_ms or 1000
-        mapping = MappingConfig(**read(args.mapping)) if args.mapping else MappingConfig()
-        paths = [Path(__file__).resolve().parents[2] / 'Tests/unit/mock_predictor.py']
-    else:
-        policy = load_runtime(args.model, args.mapping, args.sample_interval_ms)
-        predictor, mapping, paths = policy.predictor, policy.mapping, policy.files
-        policy_id, interval_ms = policy.policy_id, policy.interval_ms
-        if 'calibration' in plan or 'candidate' in plan:
-            binding = plan.get('calibration') or plan['candidate']
-            if (policy_id != binding['policy_id'] or interval_ms != binding['sample_interval_ms']
-                    or plan['points'] != binding['points']):
-                raise ValueError('标定后策略、采集间隔或负载点发生变化')
-    agent.check_model(predictor, interval_ms)
-    agent.check_environment(predictor, cfg['cpus'], automatic=True)
-    options = agent.collector_options(collector.SOURCE / 'bench/build', [predictor])
-    paths += [args.config, cfg['front']['program'], cfg['front']['provenance'],
-              cfg['back']['program'], options['binary']]
-    paths += [spec['command'][0] for spec in scheduler_specs(cfg).values()]
-    if args.mapping:
-        paths.append(args.mapping)
-    if 'bpf_object' in options:
-        paths.append(options['bpf_object'])
-    root.mkdir(parents=True)
-    if 'candidate' in plan:
-        from Tests.calibration import transition_probe
-        from . import contract
-        item = plan['candidate']
-        if (args.mock or item != contract.selected(args.candidate)
-                or identity(read(args.config)) != item['config_id']
-                or contract.bind(item, plan['rounds']) != plan):
-            raise ValueError('策略或实测设置与冻结协议不同')
-        save(root / 'protocol.json', item)
-        source = transition_probe.DEFAULT_SOURCE.resolve()
-        binary, probe = transition_probe.build(source, root)
-        for config in configs.values():
-            config['_front']['program'] = str(binary)
-            config['_request_trace'] = True
-        paths += [binary, source, root / 'protocol.json', *item['sources']]
-        plan.update(probe=probe, probe_binary=str(binary))
-    frozen = {str(Path(p).resolve()): digest(p) for p in paths}
-    back, front = dict(cfg['back']), dict(cfg['front'])
-    if plan['profile'] in ('return', 'showcase'):
-        back['threads'] = None  # The ordered counts are stored on each block.
-    if plan['profile'] == 'showcase':
-        front['worker_threads'] = None
-    plan.update(source='rehearsal' if args.mock else 'live', started_at=datetime.now(timezone.utc).isoformat(),
-                kernel=machine['uname'][2], cpus=cfg['cpus'], model=predictor.model_name,
-                runtime_s=cfg['runtime_s'], cooldown_s=cfg['cooldown_s'], mapping=asdict(mapping),
-                sample_interval_ms=interval_ms, policy_id=policy_id, response_version=1,
-                latency_limit_us=cfg['latency_limit_us'], rps_tolerance=cfg['rps_tolerance'],
-                front=front, back=back, sha256=frozen)
-    save(root / 'plan.json', plan)
-    save(root / 'status.json', dict(status='running', policy_id=policy_id, plan_id=identity(plan)))
-    save(root / 'config.json', read(args.config))
-    save(root / 'machine.json', machine)
-    print('实验目录', root, flush=True)
-    interrupts = Interrupts()
-    with ExitStack() as stack:
-        stack.callback(os.close, acquire_lock())
-        interrupts.install()
-        stack.callback(interrupts.restore)
-        guard = stack.enter_context(queue.DesktopGuard('Wisp competition', headless=True))
-        stack.callback(restore_noninteractive, os.environ.get('WISP_SUDO_NONINTERACTIVE'))
-        os.environ['WISP_SUDO_NONINTERACTIVE'] = '1'
-        auth = getattr(args, 'authorization', None)
-        if auth is None:
-            log = stack.enter_context((root / 'authorization.log').open('x'))
-            auth = stack.enter_context(queue.Authorization(log))
-            if 'candidate' in plan:
-                print('启动认证完成，可以离开。请保持终端、虚拟机和网络连接。', flush=True)
-        for block, mode in trials(plan):
-            sequence = [configs[key] for key in phase_settings(block)]
-            threads = [c['back']['threads'] for c in sequence]
-            print(f"第 {block['id']}/{len(plan['blocks'])} 组，{mode}，RPS {block['rates']}，后台线程 {threads}",
-                  flush=True)
-            time.sleep(cfg['cooldown_s'])
-            interrupts.check()
-            auth.check()
-            guard.check()
-            if any(digest(path) != expected for path, expected in frozen.items()):
-                raise RuntimeError('程序、配置或模型在实验期间发生变化')
-            issue = power_error(machine['power'], power_state(), '比赛对照')
-            if issue:
-                raise RuntimeError(issue)
-            # The scripted test double has a cursor. Each trajectory starts fresh.
-            current = MockPredictor() if args.mock and mode == 'auto' else predictor
-            trial(plan, block, mode, root, sequence, current, mapping, options, interrupts)

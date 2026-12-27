@@ -124,7 +124,7 @@ def analyze(root, plan, rows):
                                   for e in events)
                 if valid_count != trial["decisions"]:
                     raise ValueError("有效决策次数与原始日志不一致")
-            switches = changes(events, trial["switches"], require_clocks="candidate" in plan or "window" in plan)
+            switches = changes(events, trial["switches"], require_clocks=True)
             clocks = {e["confirmed_ns"]: e for e in events if e["action"] == "switched"}
             periods = boundaries(folder, len(block["rates"]), score_s=plan.get("window", {}).get("score_s"))
         except (OSError, KeyError, TypeError, ValueError) as exc:

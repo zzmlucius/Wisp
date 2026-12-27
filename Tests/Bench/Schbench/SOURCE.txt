@@ -1,3 +1,3 @@
-固定提交的 schbench 请求延迟基准
-入口  Tests/Bench/Schbench/schtest
-数据  TestData/Bench/Schbench/results/ · TestData/Bench/Schbench/validation/
+训练采集和最终泛化测试的前台请求负载。固定提交与许可见 upstream/SOURCE.txt。
+由普通用户执行 ./Tests/Bench/Schbench/build-schbench 构建，生成物位于本地 bench/build/。
+测试记录随调用方批次保存到 TestData/。

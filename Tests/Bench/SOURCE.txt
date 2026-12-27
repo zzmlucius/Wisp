@@ -1,3 +1,4 @@
-独立基准与调度器控制组件
-入口  Tests/Bench/Compile · Tests/Bench/Hackbench · Tests/Bench/Schbench · Tests/Bench/Mixbench
-数据  TestData/Bench/ · TestData/validation/ · TestData/legacy/
+供训练采集和最终泛化测试共用的负载及调度组件。
+Mixbench 协调前台 schbench 和后台 sysbench CPU。Schbench 提供固定版上游源码。
+Compile 提供调度控制、进程管理和资源监测。Agent 也会导入这些模块。
+由 Tests/Finegraintest.py、Tests/night1.sh 和 Tests/four.sh 调用。

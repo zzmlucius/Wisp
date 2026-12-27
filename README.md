@@ -4,9 +4,33 @@ Workload-Informed Scheduling Policy
 
 **降低前台请求的 P99 延迟，同时保持或提高后台吞吐。**
 
-Wisp 是面向 openEuler 的用户态 CPU 调度 Agent。当前台服务与后台计算任务争抢 CPU 时，Wisp 每秒预测一次各策略下的前台达标概率和后台吞吐。它优先处理前台延迟风险，结合实测切换成本，决定保持当前策略，或通过 sched_ext 在 Linux default、LAVD、Bpfland、Rusty 之间切换。
+Wisp 是面向 openEuler 的用户态 CPU 调度 Agent。当前台服务与后台计算任务争抢 CPU 时，Wisp 每秒评估一次前台达标概率和切换后的后台相对收益。它优先处理前台延迟风险，结合实测切换成本，决定保持当前策略，或通过 sched_ext 在 Linux default、LAVD、Bpfland、Rusty 之间切换。
 
-[实测表现](#实测表现) · [快速使用](#快速使用) · [参数与模型](#参数与模型) · [扩展采集指标](#扩展采集指标) · [冻结配置](config.json) · [复现手册](docs/replay.md.in) · [测试索引](TestData/catalog.json)
+[模型架构](#模型架构) · [实测表现](#实测表现) · [快速使用](#快速使用) · [参数与模型](#参数与模型) · [扩展采集指标](#扩展采集指标) · [冻结配置](config.json) · [复现手册](docs/replay.md.in) · [测试入口](Tests/SOURCE.txt)
+
+## 模型架构
+
+**同一轮训练，四种调度器，两类判断。** 在相同负载配置下，分别运行 Linux default、LAVD、Bpfland 和 Rusty。每个完整轮次提供 4 个当前状态，每个状态都能与另外 3 个策略比较，共 12 个有向配对。在线推理只读取当前策略和 CPU 利用率、每核可运行任务数、CPU PSI 三项压力指标。
+
+| 判断 | 模型如何计算 | 为什么需要 |
+|---|---|---|
+| 相对当前策略，切换有多少收益？ | 用前台从未达标变为达标的概率，减去反向退化的概率。两者都达标时，另估后台吞吐的对数比。 | 区分能挽救前台的动作与只提高后台吞吐的动作。 |
+| 切换后，前台达标的把握有多大？ | 用同一组[联合结果](Agent/Model/scoring.py)计算绝对达标概率。候选达标概率等于挽救概率加双方都达标的概率。 | 避免两个策略都很差时，因相对改善就贸然切换。当前运行 SCX 时，[模型](Agent/Model/four.py)会过滤达标概率低于 80% 的候选。 |
+
+**成对比较如何抵抗噪声。** 若另一台机器让两种策略的后台吞吐都按相同比例变化，吞吐比保持不变，直接预测每秒事件数则需适应新的性能水平。同轮配对也能减小各策略共同受到的环境波动。它无法消除只影响其中一次运行的抖动，也无法保证换机后前台仍满足 30 ms 门槛。现有泛化测试改变了负载组合和锁竞争条件，跨机器收益仍需独立验证。
+
+**从预测到切换。** [双窗口模型](Agent/Model/outcomes/dual_pressure.py)用 2 秒窗口识别紧急前台风险，5 秒窗口评估常规收益。[切换控制器](Agent/Switcher/gate.py)选择与当前压力匹配的成本表，再结合平滑、连续确认和最短驻留时间决定是否执行。
+
+## 项目结构
+
+| 目录 | 职责 |
+|---|---|
+| [Agent/Collector](Agent/Collector) | C 采集器。注册 19 个指标，按来源记录读数、时间窗和有效状态，支持可选 eBPF 探针。 |
+| [Agent/Model](Agent/Model) | 特征、成对监督和联合预测。`development/four.json` 用于标定，`frozen/four.json` 内含冻结权重、压力中心和三张切换成本表。 |
+| [Agent/Switcher](Agent/Switcher) | 选择压力对应的成本表，执行收益筛选、指数平滑、确认、驻留和前台救援投票。 |
+| [Agent/Preload](Agent/Preload) | 管理 SCX 的准备、挂载、回执和回收。[scx.rev](Agent/Preload/four/scx.rev) 分别锁定 LAVD、Rusty 和 Bpfland。 |
+| [Tests](Tests/SOURCE.txt) | [训练数据采集](Tests/night1.sh)和[最终泛化测试](Tests/four.sh)，共用 `Bench/` 的负载与调度组件。 |
+| `TestData/` | 本机保存采集结果、标定明细、测试轨迹和报告。整个目录由 Git 忽略。每次取回的 `SOURCE.txt` 标明来源。 |
 
 ## 实测表现
 
@@ -63,7 +87,7 @@ Wisp 的分段 P99 均值比固定 Rusty 低 **14.79%**，比固定 LAVD 低 **3
 - **全量请求 P99**按策略合并所有计分窗口内已完成请求的延迟记录，再取第 99 百分位。Linux default 共 940,045 次请求，其中 13,634 次超过 30 ms。Wisp 共 943,200 次，其中 2,801 次超过 30 ms。
 - **相对变化**按 `(Wisp 指标 / 对照指标 − 1) × 100%` 计算，使用舍入前的数值。达标率差以百分点表示。
 
-**结果范围。** 图表使用关闭 schbench 锁竞争的 `transfer` 组，13 次自主切换均在计分窗口内确认。加锁的 `unseen` 组有两次确认跨界，该组及两组合计仅供诊断。本轮复用了早期版本的三组负载，结果适用于这些场景。可查看[两组逐段达标记录](docs/performance/four.svg)。
+**结果范围。** 图表使用关闭 schbench 锁竞争的 `transfer` 组，13 次自主切换均在计分窗口内确认。加锁的 `unseen` 组有两次确认跨界，该组及两组合计仅供诊断。本轮复用了早期版本的三组负载，结果适用于这些场景。
 
 **复核。** 原始批次为 `showcase.HtuaMBi6`。参见[冻结配置](config.json)、[计分与回放程序](Tests/four/four_report.py)和[图表生成程序](Tests/four/readme_charts.py)。本地保留完整批次时，可在仓库根目录执行以下命令。
 
@@ -119,17 +143,6 @@ bash Tests/four.sh --allow-switch
 ```
 
 整批包括交接检查、144 场标定和 180 场对照，限时 11 小时 50 分。结果自动取回至 `TestData/overnight/showcase.XXXXXXXX/`。先看 `status.json` 确认运行结束，再看 `summary.json` 的 `complete` 和 `coverage` 核对证据完整性。`transfer/report.html` 和 `unseen/report.html` 分别展示两组动态轨迹。
-
-## 项目结构
-
-| 目录 | 职责 |
-|---|---|
-| [Agent/Collector](Agent/Collector) | C 采集器。注册 19 个指标，按来源记录读数、时间窗和有效状态，支持可选 eBPF 探针。 |
-| [Agent/Model](Agent/Model) | 特征、成对监督和联合预测。`development/four.json` 用于标定，`frozen/four.json` 与 `frozen/costs.json` 保存实测策略和成本。 |
-| [Agent/Switcher](Agent/Switcher) | 选择压力对应的成本表，执行收益筛选、指数平滑、确认、驻留和前台救援投票。 |
-| [Agent/Preload](Agent/Preload) | 管理 SCX 的准备、挂载、回执和回收。[scx.rev](Agent/Preload/four/scx.rev) 分别锁定 LAVD、Rusty 和 Bpfland。 |
-| [Tests](Tests) | 各类测试、四个基准工具、离线回放及单元测试。各类目录的 `SOURCE.txt` 写明用途、入口和数据位置。 |
-| [TestData](TestData/catalog.json) | 本机原始记录及历史实验结果。Git 仅跟踪分类索引。新取回批次的 `SOURCE.txt` 标明来源。 |
 
 ## 参数与模型
 
@@ -207,14 +220,18 @@ head -2 "$out/workload.csv"
    ```
 
 3. 在 `MonitorSources` 初始化列表注册 `[SYS_INFO] = read_sys_info`，注意给前一项补逗号。[snap.c](Agent/Collector/snap.c) 会调用它，错误状态不会被当成真实的零值。若复用已有的 `/proc` 数据源，直接在相应读取函数追加 `metric()` 即可。
-4. 将 [采集器测试](Tests/collector/test_monitor.c) 中的 `IND_COUNT == 19` 更新为 `20`，为新列增加状态和数值断言。执行 `make -C Agent/Collector test all`，重跑上面的采集命令检查 `host_uptime_s` 列。
+4. 执行 `make -C Agent/Collector all`，重跑上面的采集命令，检查 `host_uptime_s` 是否出现在 CSV 和元数据中，并核对状态和读数。
 5. [features.py](Agent/Model/features.py) 的 `feature_schema` 会读取新列。若需要用于新模型，在 `FEATURE_PROFILES` 为实验单独注册特征集，如 `"pressure_uptime": PRESSURE_METRICS | {"host_uptime_s"}`，然后通过 `observation_contract(profile="pressure_uptime")` 获取输入定义。已有模型不能直接增加输入维度，需重新采集、训练和标定。修改采集器后，原发布配置的源码校验会报告差异。
 
-## 开发测试
+## 获取训练数据
+
+最终泛化测试直接使用随仓库发布的开发模型，复测时无需重新采集。要采集新数据，先按[复现手册](docs/replay.md.in)准备专用来宾，在来宾的 `/opt/Wisp` 执行 `make -C Agent/Collector bpf BPFTOOL=/usr/sbin/bpftool`。在 Fedora 仓库根目录预览两组计划。
 
 ```bash
-bash Tests/check.sh
-python3 -B -m Tests.competition demo --profile showcase --rounds 1 --output TestData/experiments/demo-01
+bash Tests/night1.sh --two-blocks --preview
+bash Tests/night1.sh --boundary --preview
 ```
 
-第一条运行本地回归，部分模型测试需要机器学习依赖。第二条在新目录生成**模拟报告**，用于检查展示流程。两者都不执行真实调度切换。各类实验入口和归档路径见[测试索引](TestData/catalog.json)。
+去掉 `--preview` 后逐批执行，分别采集初测与粗测、边界点。正式采集会改变来宾调度器。用 `python3 Tests/after_night1.py status` 查看状态，按终端打印的 `python3 Tests/after_night1.py fetch night1.XXXXXXXX` 取回各批次。历史混合负载矩阵可用 `python3 Tests/Finegraintest.py --list-groups` 查看。
+
+[权重重建程序](Agent/Model/train_four.py)只读取[冻结配置](config.json)中 `model.training_inputs` 指定的三组原始开发归档。持有这些归档时，执行 `python3 -B -S -m Agent.Model.train_four` 可在 `TestData/models/four-study/` 重建并校验开发快照。新采集的批次不会自动替换原归档，最终泛化数据不参与训练。

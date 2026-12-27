@@ -1,3 +1,0 @@
-前台 schbench 和后台 sysbench CPU 混合基准的离线回归
-入口  python3 -m unittest discover -s Tests/Bench/Mixbench/tests
-数据  临时目录，结束后清理

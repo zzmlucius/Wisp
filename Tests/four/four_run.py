@@ -14,13 +14,14 @@ from Agent.Preload.four.controller import binaries
 from Agent.Model.four import CONFIG, DIRECTORY, ROOT, VERSION, load
 from Agent.Switcher.voting import settings
 from Tests.four import four_matrix as matrix
-from Tests.preload import preload_study, runnable_study
+from Tests.four import runnable_study
 from Tests.calibration import transition_probe
 from Tests.competition import contract, fixed_window, live, plan, report
 
 BASE = DIRECTORY/'four.json'
 BIN = ROOT/PRELOAD
-VM = preload_study.CONFIG
+VM = Path('Tests/Bench/Mixbench/mixtest.vm.json')
+UNSEEN = ['11/5/540', '5/13/320', '7/9/360']
 COOLDOWN = 15
 MATRIX_COOLDOWN = 5
 PROTOCOL = 'four-retest-v3'
@@ -28,11 +29,11 @@ PROTOCOL = 'four-retest-v3'
 
 def sources():
     """Source-only contract. A clean checkout contains no build products."""
-    return set(contract.sources()) | set(preload_study.EXTRA) | {
+    return set(contract.sources()) | {
         'Tests/four/four_run.py', 'Tests/four/four_matrix.py', 'Tests/four.sh', 'Tests/four/four_preflight.py',
-        'Tests/calibration/transition_study.py', 'Agent/Preload/four/scx.rev',
+        'Agent/Preload/four/scx.rev',
         'Agent/Model/four.py', 'Agent/Switcher/gate.py', 'Agent/Switcher/runtime.py',
-        'Agent/__main__.py', 'Agent/Switcher/__main__.py', 'Tests/four/four_report.py', 'Tests/preload/window_replay.py',
+        'Agent/__main__.py', 'Agent/Switcher/__main__.py', 'Tests/four/four_report.py', 'Tests/four/runnable_study.py',
         str(contract.CONFIG), str(BASE.relative_to(ROOT)), str(transition_probe.DEFAULT_SOURCE),
         *(str(p) for p in Path('Agent/Preload/four').glob('*.py'))}
 
@@ -51,7 +52,8 @@ def protocol(smoke, *, plan_only=False):
     if (policy.mapping.confirmations != 2 or policy.mapping.horizon_s != matrix.HORIZON
             or set(plan.FIXED) != {'default', *revisions()}):
         raise ValueError('策略、切换窗口或执行器不符')
-    tracks = {} if smoke else preload_study.schedules({}, 'blind')
+    tracks = {} if smoke else {name: plan.build('showcase', 3, 620, UNSEEN)
+                               for name in ('unseen', 'transfer')}
     reserved = {plan.parse_point(p)[1:] for t in tracks.values() for p in t['points']}
     if any(plan.parse_point(p)[1:] in reserved for p in matrix.POINTS.values()):
         raise ValueError('开发标定与泛化线程组合重叠')
@@ -60,6 +62,16 @@ def protocol(smoke, *, plan_only=False):
                 matrix_cooldown_s=MATRIX_COOLDOWN, cooldown_s=COOLDOWN,
                 window=fixed_window.WINDOW, decision=settings(), runnable_sampling=runnable_study.SAMPLING,
                 tracks=tracks)
+
+
+def roster(schedules):
+    # Same workload order in both domains, alternate which domain goes first.
+    names = list(schedules)
+    for index in range(len(schedules[names[0]]['blocks'])):
+        for name in names[::1 if index % 2 == 0 else -1]:
+            block = schedules[name]['blocks'][index]
+            for mode in block['order']:
+                yield name, block, mode
 
 
 def preview(item):
@@ -73,7 +85,7 @@ def preview(item):
         return
     for name, data in item['tracks'].items():
         print(name, data['points'], 'locking', name != 'transfer', data['rounds'], '轮')
-    jobs = list(preload_study.roster(item['tracks']))
+    jobs = list(roster(item['tracks']))
     n = sum(len(b['rates']) for _, b, _ in jobs)
     cost = len(item['matrix']) * (fixed_window.RUN_S + MATRIX_COOLDOWN)
     total = cost + n * fixed_window.RUN_S + len(jobs) * COOLDOWN
@@ -177,14 +189,14 @@ def evaluate(root, item, machine, policy, cfg, options, interrupts, paths, prefl
     plan.save(root/'freeze.json', dict(execution_id=execution_id, policy_id=policy.policy_id,
               kernel=machine['uname'][2], schedulers=policy.predictor.schedulers,
               plans={name: plan.identity(data) for name, data in tracks.items()}))
-    jobs = list(preload_study.roster(tracks))
+    jobs = list(roster(tracks))
     print('三种压力下的 12 个方向均已实测，冻结策略', policy.policy_id, '开始两组泛化复测。', flush=True)
     for i, (name, block, mode) in enumerate(jobs, 1):
         preflight(name, i, len(jobs), COOLDOWN, block=block['id'], scenario=block['scenario'], mode=mode)
         sequence = [configs[name, key] for key in plan.phase_settings(block)]
         data = tracks[name]
         if mode in plan.FIXED:
-            live.trial(data, block, mode, root/name, sequence, policy.predictor, policy.mapping, options, interrupts)
+            live.trial(data, block, mode, root/name, sequence, interrupts)
         elif mode == 'auto':
             automatic(plan.directory(root/name, block, mode), data, block,
                       sequence, policy, options, interrupts, paths)

@@ -1,3 +1,20 @@
-分阶段采集、队列及归档取回
-入口  Tests/night1.sh · Tests/after_night1.py · Tests/Finegraintest.py
-数据  TestData/overnight/night1.* · TestData/overnight/next.* · TestData/overnight/capacity.* · TestData/historical/ · TestData/Bench/Mixbench/results/finegraintest/
+Wisp 只保留两套测试流程。所有命令从仓库根目录执行。
+
+训练数据采集
+  Tests/Finegraintest.py 生成历史混合负载矩阵及配套的单侧对照。
+  Tests/night1.sh --two-blocks 采集 pilot、coarse，各两个时段。
+  Tests/night1.sh --boundary 采集独立的两个边界时段。
+  两条 shell 命令加 --preview 可离线查看。正式运行会在专用来宾中切换调度器。
+  Tests/staged.py 固定负载点和顺序，Tests/stage_report.py 核对四方可比性及对照速度。
+  历史索引位于 TestData/historical/，新批次取回至 TestData/overnight/night1.*/。
+  Agent/Model/train_four.py 只从指定的开发归档重建模型权重。
+
+最终泛化测试
+  bash Tests/four.sh --plan 仅查看计划。正式运行见 docs/replay.md.in。
+  Tests/four/ 负责交接、标定、冻结、五方对照、回放和汇总。
+  Tests/calibration/ 和 Tests/competition/ 为该流程提供探针、计分和报告。
+  归档位于 TestData/overnight/showcase.*/。泛化数据不进入训练。
+
+两套流程共用 Tests/Bench/ 的调度和负载组件。使用 python3 Tests/after_night1.py status
+查看来宾状态，使用 python3 Tests/after_night1.py fetch 批次名 取回结果。
+TestData/ 只保存在本机，不随 Git 分发。

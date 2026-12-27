@@ -1,7 +1,7 @@
 """Audit the new batch alone. No code path from evaluation back into model selection."""
 import argparse
 import csv
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from dataclasses import asdict
 from math import isfinite, ulp
 from pathlib import Path
@@ -10,12 +10,12 @@ from statistics import median
 from Agent.Model.four import CONFIG, DIRECTIONS, load
 from Agent.Preload.four.artifacts import scheduler_manifest
 from Agent.Switcher.gate import PROFILES, SCALES, PressureGate
+from Agent.Switcher.mapping import infer
 from Agent.Switcher.online import rows as observations
 from Tests.four import four_matrix as matrix
-from Tests.preload import runnable_study
+from Tests.four import runnable_study
 from Tests.competition import fixed_window, plan, recovery, report
 from Tests.four.four_run import PROTOCOL
-from Tests.preload.window_replay import replay
 
 
 def same_pressure(recorded, replayed):
@@ -59,6 +59,36 @@ def audit_costs(root, item):
     return study
 
 
+def verify_decisions(policy, meta, samples, events):
+    """Replay the deployed gate, including resets, pressure profiles and switch targets."""
+    length = policy.predictor.schema['observation']['window']['samples']
+    if length != 5:
+        raise ValueError('四调度器回放需要五个采样点')
+    buf = deque(maxlen=length)
+    current, confirmed = meta['current'], meta['confirmed_ns']
+    since = max(confirmed, meta['start_ns'])
+    gate = PressureGate(policy.mapping, policy.predictor, buf, initial=meta['initial'])
+    for event in events:
+        if current != event['current']:
+            raise ValueError('策略切换记录不连续')
+        if event.get('reset_before'):
+            gate.reset()
+            buf.clear()
+        buf.append(samples[event['sample_ns']])
+        score = infer(policy.predictor, current, buf, (since, event['decision_ns']))
+        action, reply = gate.evaluate(score, current, since, event['evaluated_ns'], confirmed_ns=confirmed)
+        if reply.get('cost_profile') != event.get('cost_profile'):
+            raise ValueError('实测与回放使用的成本表不同')
+        switched = event['action'] == 'switched'
+        if (action == 'ready') != switched or switched and reply['predicted_policy'] != event['after']:
+            raise ValueError('无法复现实际动作，停止回放')
+        if switched:
+            current = event['after']
+            confirmed = since = event['confirmed_ns']
+            buf.clear()
+            gate = PressureGate(policy.mapping, policy.predictor, buf, initial=False)
+
+
 def audit_auto(root, data, policy):
     verified = 0
     profiles = Counter()
@@ -74,11 +104,10 @@ def audit_auto(root, data, policy):
         if (matrix.handoffs(folder, moves) != result['handoffs']
                 or result['trace_sha256'] != runnable_study.trace_digests(folder)):
             raise ValueError(f'执行器交接或决策记录不完整 {folder}')
-        runnable_study.check_trace(folder, plan.read(folder/'workload-meta.json'), True)
+        runnable_study.check_trace(folder, plan.read(folder/'workload-meta.json'))
         meta = plan.read(folder/'trajectory.json')
         samples = {s.timestamp_monotonic_ns: s for s in observations(folder, policy.predictor, None)}
-        list(replay(policy, meta, samples, events, 5, policy.mapping.confirmations,
-                    verify=True, runtime=True, vote=True, vote_gate=PressureGate))
+        verify_decisions(policy, meta, samples, events)
         verified += 1
         windows = [p['window'] for p in result['phases'] if not p['error']]
         for e in events:

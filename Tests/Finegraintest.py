@@ -92,8 +92,6 @@ def prepare_jobs(directory, power, *, configurations=CONFIGURATIONS, settings_pa
         settings = dict(defaults, case=job_case, front=dict(base['front']), back=dict(base['back']))
         if front is not None:
             settings['front']['worker_threads'] = front
-            if stage == 'transfer':
-                settings['front']['locking'] = False
         if back is not None:
             settings['back']['threads'] = back
         settings['rps'] = rps
@@ -209,7 +207,6 @@ def main(argv=None, *, output_dir=None, authorization=None):
     selection.add_argument('--list-groups', action='store_true', help='显示分组后退出')
     selection.add_argument('--stage', choices=staged.STAGES, help='运行 Wisp 分阶段测试，每配置一轮四策略')
     parser.add_argument('--block', type=int, help='阶段内的时段编号，从 1 开始，偶数时段反序')
-    parser.add_argument('--focus', nargs='+', metavar='F/B/RPS', help='细测中心，例如 8/14/800')
     parser.add_argument('--rps-step', type=int, choices=(125, 250),
                         help='默认 250；混合模式下 125 只补测已有档位间的缺口，纯前台基准覆盖完整网格')
     parser.add_argument('--baseline', choices=('front', 'back'),
@@ -233,14 +230,14 @@ def main(argv=None, *, output_dir=None, authorization=None):
         if args.block is None:
             args.block = 1
         try:
-            points = staged.configurations(args.stage, args.block, args.focus or ())
+            points = staged.configurations(args.stage, args.block)
         except ValueError as exc:
             parser.error(str(exc))
         if args.preview:
             staged.preview(args.stage, args.block, points)
             return 0
-    elif args.preview or args.block is not None or args.focus:
-        parser.error('--preview、--block 和 --focus 需要 --stage')
+    elif args.preview or args.block is not None:
+        parser.error('--preview 和 --block 需要 --stage')
     args.rps_step = args.rps_step or 250
     rounds = 1 if args.stage else queue.ROUNDS_PER_BATCH
     case = args.baseline or 'mixed'
@@ -342,7 +339,7 @@ def main(argv=None, *, output_dir=None, authorization=None):
                                             for front, back, rps in configurations],
                          'attempt_count': len(jobs) * rounds * len(POLICIES)}
             if args.stage:
-                partition.update(version=2, stage=args.stage, block=args.block, focus=args.focus or [],
+                partition.update(version=2, stage=args.stage, block=args.block, focus=[],
                                  case='mixed+back', total_groups=None, rps_step=None,
                                  budget_s=staged.budget_seconds(len(jobs)))
                 for item, job in zip(partition['configurations'], jobs):

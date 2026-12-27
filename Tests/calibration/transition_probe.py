@@ -2,7 +2,6 @@
 import hashlib
 from pathlib import Path
 import subprocess
-import sys
 
 
 DEFAULT_SOURCE = Path("Tests/Bench/Schbench/upstream/schbench.c")
@@ -41,22 +40,3 @@ def build(source, folder):
         subprocess.run(command, input=text.encode(), stdout=log, stderr=subprocess.STDOUT, check=True)
     return binary, dict(source=str(source), sha256=SOURCE_HASH, command=command,
                         instrumented_sha256=hashlib.sha256(text.encode()).hexdigest())
-
-
-def host_source():
-    """Return one relative tar member, or use the guest's own source tree."""
-    if not DEFAULT_SOURCE.is_file():
-        print("Fedora 未找到 schbench.c，将使用来宾源码。若来宾也缺少源码，"
-              "请在 Fedora 仓库根目录执行 ./Tests/Bench/Schbench/build-schbench。", file=sys.stderr)
-        return None
-    checked_source(DEFAULT_SOURCE)
-    return DEFAULT_SOURCE
-
-
-if __name__ == "__main__":
-    try:
-        source = host_source()
-    except (OSError, ValueError) as exc:
-        raise SystemExit(str(exc))
-    if source:
-        print(source)

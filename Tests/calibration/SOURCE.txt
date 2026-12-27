@@ -1,3 +1,4 @@
-早期双调度器采样周期、切换时序与成本标定
-入口  Tests/night1.sh --calibrate · Tests/calibration/calibration_run.py
-数据  TestData/overnight/calibration.*
+最终泛化测试的 schbench 请求探针与退出时序校验。
+Tests/four/four_run.py 在构建时插入 transition_trace.h，保持上游源码不变。
+Tests/competition/recovery.py 在复核窗口时调用 calibration_window.py。
+原始轨迹保存在本机 TestData/overnight/showcase.*/ 内。

@@ -1,6 +1,7 @@
 """Reproduce the two README charts from the verified four-way transfer archive."""
 import argparse
 import csv
+from hashlib import sha256
 from math import isclose
 from pathlib import Path
 from statistics import mean
@@ -46,7 +47,7 @@ def measurements(root):
     summary = plan.read(root/'summary.json')
     expected = summary['by_domain']['transfer']
     if (len(groups) != 36 or len(changes) != 18 or len(busy) != 12
-            or summary['coverage']['transfer'] != ref['coverage']['transfer']
+            or sha256((root/'summary.json').read_bytes()).hexdigest() != ref['original_manifests_sha256']['summary.json']
             or 'transfer' in summary['diagnostics']
             or any(not isclose(stats[m][k], v, rel_tol=1e-12)
                    for m, record in expected.items() for k, v in record.items())):

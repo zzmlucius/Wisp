@@ -1,3 +1,4 @@
-前台 schbench 和后台 sysbench CPU 混合基准
-入口  Tests/Bench/Mixbench/mixtest
-数据  TestData/Bench/Mixbench/results/ · TestData/Bench/Mixbench/validation/
+训练采集和最终泛化测试的 schbench + sysbench CPU 运行器。
+训练入口为 Tests/Finegraintest.py 和 Tests/night1.sh，泛化入口为 Tests/four.sh。
+原始数据位于 TestData/Bench/Mixbench/results/finegraintest/ 或 TestData/overnight/。
+mixtest.example.json 为历史采集配置示例，来宾配置见 docs/openeuler-sp3-wisp618/mixtest.vm.json。

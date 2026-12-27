@@ -1,20 +1,9 @@
 """Recheck a long schbench tail for window-only calibration, never for whole-run scores."""
-from Tests.competition.plan import read, save
+from Tests.competition.plan import read
 
 
 class WindowError(ValueError):
     """A repeatable measurement problem, raised only after checking kernel restoration."""
-
-
-def preserve(root, folder, reason):
-    """Never overwrite the original attempt or choose the faster of two runs."""
-    dest = root / "excluded" / folder.relative_to(root)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.exists():
-        raise ValueError(f"本场已补测，保留现场 {folder}")
-    folder.rename(dest)
-    save(dest / "reason.json", dict(reason=str(reason)))
-    print(f"保留原始场次 {dest}，原因 {reason}，按原配置补测一次。", flush=True)
 
 
 def front_tail(stage, phase, execution, runtime_s):

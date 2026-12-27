@@ -155,11 +155,8 @@ def dashboard(plan, rows, summary, label):
     gain = baseline["back_gain_pct"]
     background = f'{gain:+.1f}%' if gain is not None else "—"
     response = summary["response"]
-    clock = (f"采集间隔 {plan['sample_interval_ms']} ms　·　开发场景闭环验证"
-             if "calibration" in plan or "candidate" in plan else "")
-    if "window" in plan:
-        clock = f"共同启动后前 {plan['window']['score_s']} 秒计分　·　{escape(plan['study'])}"
-    switch_scope = "计分窗内" if "window" in plan else "全程"
+    clock = f"共同启动后前 {plan['window']['score_s']} 秒计分　·　{escape(plan['study'])}"
+    switch_scope = "计分窗内"
     if diagnostic:
         clock += (f"　·　{'一轮核验' if plan['rounds'] == 1 else '三轮对照'}　·　"
                   f"窗口可比 {diagnostic['common']}/{diagnostic['planned']} 段　·　诊断异常 {len(diagnostic['errors'])} 项")

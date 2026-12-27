@@ -1,48 +1,7 @@
 """Steady and changing workloads on a single, continuously running Agent."""
-import json
 from statistics import median
 
-from .plan import FIXED, MODES, scenario_names, phase_settings, save
-from .response import NS
-
-
-def simulate(folder, key, block, mode, missing):
-    """Illustrate both a timely switch and a late one. No model or kernel is used."""
-    phases, events = [], []
-    current = "default"
-    for i, (rate, back, front) in enumerate(phase_settings(block), 1):
-        a = block["scenario"][i-1] == "A"
-        start = (100 + 61*i)*NS
-        jitter = (block["repeat"] + i) % 3
-        latency = ([21, 38, 42, 34] if a else [52, 18, 27, 24])
-        speed = ([2920, 2760, 2890, 2820] if a else [9100, 9860, 9150, 9600])
-        if mode == "auto":
-            stage = folder / f"phase-{i:02}"
-            stage.mkdir()
-            child = dict(exec_monotonic_ns=start, last_alive_ns=start + 60*NS)
-            save(stage / "execution.json", dict(status="completed", children=dict(front=child, back=child)))
-            target = "default" if a else "scx_lavd"
-            change = current != target
-            late = block["scenario"] == "BAB" and i == 2 and block["repeat"] == 2
-            delay = 21 if late else 10 + jitter
-            event = dict(current=current, predicted_policy=target, after=target,
-                         evaluated_ns=start + (delay-5)*NS, action="switched" if change else "hold")
-            if change:
-                event["confirmed_ns"] = start + delay*NS
-            events.append(event)
-            current = target
-            p99 = latency[FIXED.index(target)] + (12 if late else 4 if change else 0)
-            eps = speed[FIXED.index(target)] * (.97 if change else .995)
-        else:
-            p99, eps = latency[FIXED.index(mode)], speed[FIXED.index(mode)]
-        phases.append(dict(phase=i, target_rps=rate, actual_rps=rate, front_workers=front, back_threads=back,
-                           request_p99_us=(p99+jitter)*1000, back_events_s=round(eps+jitter*10, 2),
-                           error="模拟缺测" if missing and (block["id"], mode, i) == (1, "scx_rusty", 1) else ""))
-    if events:
-        (folder / "decisions.jsonl").write_text("".join(json.dumps(e)+"\n" for e in events), encoding="utf-8")
-    save(folder / "result.json", dict(plan_id=key, block=block["id"], mode=mode,
-         status="completed", restored=True, switches=sum(e["action"] == "switched" for e in events),
-         decisions=len(events), phases=phases))
+from .plan import MODES, scenario_names
 
 
 def scenarios(plan, rows, response):

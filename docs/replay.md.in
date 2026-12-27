@@ -2,7 +2,7 @@
 
 本手册适用于 openEuler 24.03 LTS-SP3 x86_64 专用虚拟机和 Fedora 图形桌面宿主。`config.json` 是发布配置。`reference` 保留原始批次的冻结 ID 和核验状态，`checkout_sha256` 校验整理后的源码及策略。移动源码会改变执行协议 ID，重新构建、标定也可能产生不同的程序和策略摘要。请保存本机实际生成的记录。
 
-仓库提供已训练的模型和原成本表。复测不需要训练数据。若只检查发布内容，做到第 1 节即可。完整运行会切换全机调度器，请在空闲的专用来宾中进行，并先保留虚拟机快照和可用的旧启动项。
+仓库提供已训练的模型，三张成本表内嵌于 `Agent/Model/frozen/four.json`。逐场标定记录只保存在本机归档。复测不需要训练数据。若只检查发布内容，做到第 1 节即可。完整运行会切换全机调度器，请在空闲的专用来宾中进行，并先保留虚拟机快照和可用的旧启动项。
 
 ## 1. Fedora 宿主检查仓库
 
@@ -17,13 +17,7 @@ bash Tests/four.sh --plan
 (cd docs/openeuler-sp3-wisp618 && sha256sum -c SHA256SUMS)
 ```
 
-使用 Python 3.11 或以上。`--inspect` 核对策略并输出采样、驻留及收益参数。`--plan` 只检查试验设计。两者不接管内核。可选的本地回归在安装 GCC、make 后用 `bash Tests/check.sh` 运行。需要完整模型依赖时先在宿主执行以下命令。
-
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r Agent/Model/requirements-boost.txt
-PYTHON=.venv/bin/python bash Tests/check.sh
-```
+使用 Python 3.11 或以上。`--inspect` 核对策略并输出采样、驻留及收益参数。`--plan` 只检查试验设计。两者不接管内核。验证和运行已发布的模型无需下载任何测试数据。
 
 ## 2. 准备专用来宾
 
@@ -225,4 +219,4 @@ python3 -B -m Agent --policy output/four.json --allow-switch --seconds 120
 
 新机器重建的程序摘要可能与原批次不同。此时使用本机完成标定的策略和同批的 `bench/preload/four`，不要改写校验值。Ctrl+C 正常退出后核查终端给出的 `final-kernel.json`。归档 `four.json`、`costs.json`、`freeze.json`、`artifacts.json`、`execution.json`、`machine.json`、原始轨迹以及实际使用的程序，便于在本机再次核验。仅复制结果目录无法恢复可执行程序。
 
-原始归档按本机数据管理，不随 Git 分发。持有原批次的读者可额外运行 `python3 -B -S -m Tests.four.verify --archive TestData/overnight/showcase.HtuaMBi6`。要从头重新训练还需开发归档及对应参考模型，参见 `Tests/four/four_study.py` 和 `TestData/catalog.json`。不得把本次五方对照数据用于选择模型或调参。
+原始归档按本机数据管理，不随 Git 分发。持有原批次的读者可额外运行 `python3 -B -S -m Tests.four.verify --archive TestData/overnight/showcase.HtuaMBi6`。训练数据采集入口见 `Tests/SOURCE.txt`。如持有 `config.json` 中 `model.training_inputs` 指向的历史索引、对应原始数据和两批开发归档，可执行 `python3 -B -S -m Agent.Model.train_four`。该命令使用开发模型的特征定义、环境和初始映射重新拟合三组权重，并与原开发快照核对。不得把本次五方对照数据用于选择模型或调参。

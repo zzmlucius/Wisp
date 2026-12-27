@@ -7,10 +7,6 @@ import re
 
 FIXED = ('default', 'scx_lavd', 'scx_bpfland', 'scx_rusty')
 MODES = (*FIXED, 'auto')
-RETURN_THREADS = [[14, 4, 14], [4, 14, 4]]
-PROFILES = {'smoke': [[800]], 'full': [[300, 1400, 300], [1400, 300, 1400]],
-            'return': [[1050] * len(t) for t in RETURN_THREADS], 'showcase': []}
-EXAMPLE_POINTS = ['14/4/650', '4/14/300']
 SCENARIOS = {'A': '稳定 A', 'B': '稳定 B', 'ABA': 'A → B → A', 'BAB': 'B → A → B'}
 
 
@@ -37,18 +33,11 @@ def scenario_track(points, scenario):
     return dict(scenario=scenario, rates=list(rates), back_threads=list(back), front_workers=list(front))
 
 
-def trajectories(profile, points=None):
-    if profile == 'showcase':
-        for scenario in scenario_names(points):
-            yield scenario_track(EXAMPLE_POINTS if points is None else points, scenario)
-        return
-    if points is not None:
-        raise ValueError('--points 仅用于 showcase 场景')
-    for i, rates in enumerate(PROFILES[profile]):
-        track = dict(rates=list(rates))
-        if profile == 'return':
-            track['back_threads'] = list(RETURN_THREADS[i])
-        yield track
+def trajectories(profile, points):
+    if profile != 'showcase' or not points or len(points) != 3:
+        raise ValueError('最终对照需要 A、B、C 三个负载点')
+    for scenario in scenario_names(points):
+        yield scenario_track(points, scenario)
 
 
 def phase_settings(block):
@@ -57,9 +46,7 @@ def phase_settings(block):
                block.get('front_workers', [None] * len(rates)), strict=True)
 
 
-def build(profile, rounds, seed, points=None):
-    if rounds is None:
-        rounds = 3 if profile in ('full', 'showcase') else 1
+def build(profile, rounds, seed, points):
     if type(rounds) is not int or rounds < 1:
         raise ValueError('轮数必须为正整数')
     rng = random.Random(seed)
@@ -72,8 +59,7 @@ def build(profile, rounds, seed, points=None):
             rng.shuffle(order)
             blocks.append(dict(id=len(blocks) + 1, repeat=repeat, **track, order=order))
     plan = dict(version=1, profile=profile, rounds=rounds, seed=seed, blocks=blocks)
-    if profile == 'showcase':
-        plan['points'] = list(EXAMPLE_POINTS if points is None else points)
+    plan['points'] = list(points)
     return plan
 
 
@@ -95,37 +81,3 @@ def identity(plan):
 
 def directory(root, block, mode):
     return root / f"block-{block['id']:02}" / mode
-
-
-def trials(plan):
-    """The offline and openEuler runners must consume the same schedule."""
-    for block in plan['blocks']:
-        for mode in block['order']:
-            yield block, mode
-
-
-def demo(plan, root, *, missing=False):
-    """Generate labelled synthetic records with an optional technical failure."""
-    plan.update(source='synthetic', runtime_s=60, cooldown_s=30, rps_tolerance=0.02,
-                latency_limit_us=30000, simulate_missing=missing)
-    if plan['profile'] == 'showcase':
-        plan.update(response_version=1, mapping=dict(min_gain=.05))
-    root.mkdir(parents=True)
-    save(root / 'plan.json', plan)
-    key = identity(plan)
-    for block, mode in trials(plan):
-        folder = directory(root, block, mode)
-        folder.mkdir(parents=True)
-        phases = []
-        if plan['profile'] == 'showcase':
-            from .showcase import simulate
-            simulate(folder, key, block, mode, missing)
-            continue
-        for i, (rate, threads, _) in enumerate(phase_settings(block), 1):
-            k = (block['id'] + i + MODES.index(mode)) % 5
-            phases.append(dict(phase=i, target_rps=rate, back_threads=threads, actual_rps=rate * (0.95 if k == 1 else 1),
-                               request_p99_us=16000 + 4000 * k, back_events_s=3000 + 100 * k,
-                               error='模拟缺测' if missing and (block['id'], mode, i) == (1, 'scx_rusty', 1) else ''))
-        save(folder / 'result.json', dict(plan_id=key, block=block['id'], mode=mode,
-             status='completed', restored=True, switches=int(mode == 'auto'),
-             decisions=52 * len(phases) if mode == 'auto' else 0, phases=phases))

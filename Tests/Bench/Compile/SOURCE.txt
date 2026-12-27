@@ -1,3 +1,2 @@
-Linux 内核编译基准，不安装内核
-入口  Tests/Bench/Compile/compiletest
-数据  TestData/Bench/Compile/results/ · TestData/Bench/Compile/validation/ · TestData/Bench/Compile/config/
+从原编译基准中保留的共享组件，负责调度器互斥、系统状态、cgroup 和进程控制。
+供 Agent、Tests/Finegraintest.py 和 Tests/four/four_run.py 使用，无独立编译测试。

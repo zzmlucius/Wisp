@@ -1,3 +1,0 @@
-Linux 内核编译基准，不安装内核的离线回归
-入口  python3 -m unittest discover -s Tests/Bench/Compile/tests
-数据  临时目录，结束后清理

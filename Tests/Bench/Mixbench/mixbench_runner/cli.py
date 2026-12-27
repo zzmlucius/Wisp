@@ -1,5 +1,4 @@
 """One shared scheduler and sampler for foreground/background native workloads."""
-import argparse
 import csv
 from datetime import datetime, timezone
 import hashlib
@@ -7,12 +6,11 @@ import json
 import os
 from pathlib import Path
 import random
-import re
 import subprocess
 import sys
 import time
 
-from compilebench_runner.cli import ConfigError, acquire_lock, build_environment, scheduler_specs
+from compilebench_runner.cli import ConfigError, build_environment, scheduler_specs
 from compilebench_runner.control import BatchScheduler, ControlError, POLICIES
 from compilebench_runner.interrupts import Interrupts
 from compilebench_runner.policy import PolicyError, Scheduler, policy_name
@@ -21,8 +19,7 @@ from compilebench_runner.workload import SAMPLE_FIELDS, measure
 from schbench_runner.cli import append_error, effective
 
 from . import collector
-from .configuration import active_sides, commands, load_config
-from .observation import metric_policy
+from .configuration import active_sides, commands
 from .results import FIELDS, TIMER_SOURCES, TIMING_VALIDATION, assess, baseline_ratios, finalize_validity, parse_back, parse_front, summarize, synchronization, validity_rule
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -52,7 +49,6 @@ def save_inputs(cfg, directory, initial, machine=None):
         PROJECT.parent / "Compile/compilebench_runner", PROJECT.parent / "Schbench/schbench_runner")
         for path in package.glob("*.py")}
     inputs.update({cfg[side]["program"]: cfg["_program_sha256"][side] for side in active_sides(cfg["case"])})
-    inputs.update(cfg.get("_observation_files", {}))
     inputs.update({path: digest(path) for path in cfg.get("_collector", {}).get("files", [])})
     if cfg["case"] != "back":
         inputs[cfg["front"]["provenance"]] = cfg["_front"]["_provenance_sha256"]
@@ -279,8 +275,6 @@ def experiment(cfg, interrupts=None, rounds=None, seed=None, *, on_round_start=N
     identity = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ") + f"-{os.getpid()}"
     directory = Path(cfg["results_dir"]) / result_directory_name(cfg, machine["power"], identity)
     directory.mkdir(parents=True)
-    from .cleanup import register_root
-    register_root(Path(cfg["results_dir"]))
     scheduler = BatchScheduler(specs, directory, interrupts, timeout=cfg.get("scheduler_timeout_s", 30),
         settle=cfg.get("scheduler_settle_s", 5), workload_name="mixtest") if rounds is not None else observer
     metadata = {"schema_version": 2, "workload": "mixbench", "config": effective(cfg),
@@ -298,7 +292,8 @@ def experiment(cfg, interrupts=None, rounds=None, seed=None, *, on_round_start=N
                     "temperature": "同一传感器，°C；峰值仅为正式负载期间采样最高值"},
                 "native_timing": TIMER_SOURCES, "synchronization": cfg["synchronization"],
                 "timing_validation": dict(TIMING_VALIDATION),
-                "wakeup_metric": metric_policy(False),
+                "wakeup_metric": {"scope": "native_all", "revision": "native",
+                                  "rule": "原生全部样本", "percentiles": "原生直方图近似百分位"},
                 "commands": commands(cfg, directory / "run-NNN/POLICY")}
 
     rows, assessments, cancelled, fatal = [], [], False, None
@@ -356,61 +351,3 @@ def experiment(cfg, interrupts=None, rounds=None, seed=None, *, on_round_start=N
                     finished_utc=datetime.now(timezone.utc).isoformat())
                 write_json(directory / "metadata.json", metadata)
     return 130 if cancelled else 1 if fatal or any(not row["valid"] for row in rows) else 0
-
-
-def parser():
-    p = argparse.ArgumentParser(description="schbench 前台 + sysbench CPU 后台混合测试", allow_abbrev=False,
-        epilog="示例：./mixtest 1 -1000 或 ./mixtest 1 -n 1000，四种调度器各测一次，目标 RPS=1000。")
-    p.add_argument("rounds", nargs="?", help="正整数轮数；省略时只测当前调度器一次")
-    p.add_argument("--case", choices=("mixed", "front", "back"), default="mixed")
-    p.add_argument("-n", "--rps", type=int, help="覆盖独立预实验确定的统一前台 RPS；也可简写为 -1000")
-    p.add_argument("--bg-threads", type=int, help="覆盖后台线程数")
-    p.add_argument("--output", type=Path, help="结果根目录；相对于调用时工作目录")
-    p.add_argument("--observe-wakeup", action="store_true", help="兼容旧命令；当前使用原版 schbench 全量统计，此参数不启用观测或筛选")
-    return p
-
-
-def parse_arguments(argv=None):
-    tokens = iter(sys.argv[1:] if argv is None else argv)
-    normalized = []
-    for token in tokens:
-        if token == "--":
-            normalized.extend([token, *tokens])
-            break
-        if token in {"-n", "--rps", "--case", "--bg-threads", "--output"}:
-            # An option value must retain its sign, even when it looks like shorthand.
-            normalized.append(token)
-            value = next(tokens, None)
-            if value is not None:
-                normalized.append(value)
-        elif re.fullmatch(r"-[0-9]+", token):
-            normalized.extend(["--rps", token[1:]])
-        else:
-            normalized.append(token)
-    return parser().parse_args(normalized)
-
-
-def main(argv=None):
-    lock = None
-    interrupts = Interrupts()
-    try:
-        args = parse_arguments(argv)
-        if args.rounds is not None and (not re.fullmatch(r"[0-9]+", args.rounds) or int(args.rounds) < 1):
-            raise ConfigError("轮数必须为正整数")
-        if os.getuid() == 0:
-            raise ConfigError("请以普通用户运行 mixtest；只有多轮监督进程提权")
-        lock = acquire_lock()
-        cfg = load_config(PROJECT / "mixtest.json", args.case, args.rps, args.bg_threads, args.output,
-                          observe_wakeup=args.observe_wakeup)
-        interrupts.install()
-        return experiment(cfg, interrupts, rounds=int(args.rounds) if args.rounds is not None else None)
-    except KeyboardInterrupt:
-        return 130
-    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError) as exc:
-        print(f"mixtest 未能开始: {exc}", file=sys.stderr)
-        return 2
-    finally:
-        interrupts.restore()
-        if lock is not None:
-            os.close(lock)
-

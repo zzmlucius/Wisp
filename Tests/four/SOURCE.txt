@@ -1,3 +1,5 @@
-最终四调度器评测，12 个方向的交接核验、三组开发标定、冻结后五方配对与回放
-入口  Tests/four.sh · Tests/four/four_report.py · Tests/four/four_study.py
-数据  TestData/overnight/showcase.*/matrix/ · TestData/overnight/showcase.*/unseen/ · TestData/overnight/showcase.*/transfer/ · TestData/models/four-study/
+最终泛化测试，由 Tests/four.sh 启动。
+four_run.py 编排 12 个有向切换核验、三组开发负载的标定与冻结、两组五方对照。
+four_matrix.py 计算分压力切换成本。four_report.py 复核真实动作和计分窗口。
+verify.py 核验发布配置。readme_charts.py 从通过核验的原批次生成两张展示图。
+本机数据位于 TestData/overnight/showcase.*/ 下的 matrix、unseen 和 transfer。
