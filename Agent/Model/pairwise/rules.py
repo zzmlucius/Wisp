@@ -1,4 +1,5 @@
 """Preference rules and the shared candidate encoding for Wisp."""
+# Foreground feasibility takes priority over background throughput when constructing preferences.
 from collections import Counter
 from decimal import Decimal
 from itertools import combinations

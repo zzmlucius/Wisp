@@ -1,4 +1,5 @@
 """Measure exactly one foreground workload; setup and cleanup stay outside wall_s."""
+# Measure the owned process group and retain exit evidence separately from cleanup overhead.
 import csv
 import json
 import os

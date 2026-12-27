@@ -1,3 +1,4 @@
+/* Indicator IDs and sample metadata form the ABI shared by the collector and its consumers. */
 #ifndef WISP_MONITOR_H
 #define WISP_MONITOR_H
 

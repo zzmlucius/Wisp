@@ -1,4 +1,5 @@
 """Scheduler identities shared by build, calibration, deployment and audit."""
+# Displayed scheduler versions are insufficient; compatibility depends on pinned commits and digests.
 from hashlib import sha256
 from pathlib import Path
 import re

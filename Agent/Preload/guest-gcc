@@ -1,4 +1,5 @@
 #!/bin/sh
+# Link host-built scheduler binaries against the selected guest sysroot for ABI compatibility.
 set -eu
 sysroot="${WISP_GUEST_SYSROOT:?}"
 exec /usr/bin/gcc --sysroot="$sysroot" -B"$sysroot/usr/lib64/" \

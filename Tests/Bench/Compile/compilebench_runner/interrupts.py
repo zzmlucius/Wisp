@@ -1,4 +1,5 @@
 """Defer cancellation through ownership transfers, cleanup and result persistence."""
+# Defer cancellation while resources change owners so every acquired resource can be released.
 from contextlib import contextmanager
 import signal
 

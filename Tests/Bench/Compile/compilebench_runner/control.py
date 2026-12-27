@@ -1,4 +1,5 @@
 """One authorization for a complete randomized batch; compilation stays unprivileged."""
+# Privilege belongs to the scheduler supervisor; benchmark workloads run as the ordinary user.
 import json
 import os
 from pathlib import Path

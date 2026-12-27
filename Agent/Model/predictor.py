@@ -1,4 +1,5 @@
 """Stable policy-prediction interface shared by the Wisp model layer."""
+# Adapters expose one scoring interface while keeping model-specific serialization behind it.
 from collections.abc import Sequence
 from pathlib import Path
 from typing import NotRequired, TypedDict, cast

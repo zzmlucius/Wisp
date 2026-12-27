@@ -1,4 +1,5 @@
 """Replay a fixed Wisp model on disjoint configurations, optionally testing earlier calibration data."""
+# Keep the evaluation configurations separate from the model's training population.
 import argparse
 from copy import copy
 from dataclasses import asdict, replace

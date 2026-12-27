@@ -1,4 +1,5 @@
 """Mixed native workloads using the existing Wisp measurement harness."""
+# Resolve sibling adapters from the repository layout used by both local and staged guest runs.
 from pathlib import Path
 import sys
 

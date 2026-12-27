@@ -1,4 +1,5 @@
 """Collector stream consumer shared by the standalone Agent and integration demo."""
+# Each prediction uses fresh samples from the current policy epoch and records its evidence window.
 import csv
 import json
 import os
@@ -90,6 +91,7 @@ def score(predictor, current, samples, bounds):
         return dict(predicted_policy=None, reason="prediction_error: " + str(exc))
 
 
+# Consume observations continuously while keeping scoring and scheduler authority separate.
 def decide_online(folder, predictor, switcher, alive, mode, start, *, shadows=()):
     if mode not in ("observe", "auto"):
         raise ValueError("Expected observe or auto")

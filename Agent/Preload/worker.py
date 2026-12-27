@@ -1,4 +1,5 @@
 """One-shot LAVD supervisor. The child accepts activation only on its private fd 0."""
+# The private control channel separates preparation from activation and tracks child ownership.
 import json
 import os
 import resource
@@ -71,6 +72,7 @@ class Supervisor:
             else:
                 raise ValueError('unexpected LAVD response')
 
+    # Stop and reap only the owned child before acknowledging the release.
     def stop(self):
         if not self.child:
             return dict(unexpected_exit=False, exit_code=None)

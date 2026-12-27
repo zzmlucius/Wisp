@@ -1,4 +1,5 @@
 """Audit the new batch alone. No code path from evaluation back into model selection."""
+# Recompute scores and replay real actions without feeding evaluation outcomes back into training.
 import argparse
 import csv
 from collections import Counter, defaultdict, deque
@@ -59,6 +60,7 @@ def audit_costs(root, item):
     return study
 
 
+# Replay resets and cost selection as well as target choices to catch hidden runtime differences.
 def verify_decisions(policy, meta, samples, events):
     """Replay the deployed gate, including resets, pressure profiles and switch targets."""
     length = policy.predictor.schema['observation']['window']['samples']
@@ -193,6 +195,7 @@ def audit_schedulers(root, item, lock, policy):
         raise ValueError('冻结版本、调度器制品或内核与实测不符')
 
 
+# Validate raw evidence before aggregating any performance improvement.
 def generate(root):
     item, lock = plan.read(root/'execution.json'), plan.read(root/'freeze.json')
     policy = load(root/'four.json')

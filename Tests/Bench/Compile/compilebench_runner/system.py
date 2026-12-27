@@ -1,4 +1,5 @@
 """Read-only Linux observations shared by all workloads."""
+# Read-only machine evidence lets reports distinguish workload effects from environmental changes.
 import hashlib
 from functools import lru_cache
 import json

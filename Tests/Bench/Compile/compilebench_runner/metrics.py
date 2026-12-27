@@ -1,4 +1,5 @@
 """Per-build cgroup accounting, optional when user delegation is unavailable."""
+# Track workload resources inside delegated cgroups instead of attributing coordinator work to them.
 import os
 from pathlib import Path
 import uuid

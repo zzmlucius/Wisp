@@ -1,4 +1,5 @@
 """Observe the user's current scheduler without controlling its lifecycle."""
+# Read and verify kernel state without assuming that a scheduler process implies an active attachment.
 from pathlib import Path
 import re
 

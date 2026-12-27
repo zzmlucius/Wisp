@@ -1,4 +1,5 @@
 """Validate fixed mixed-workload inputs without calibration or system changes."""
+# Resolve commands and check native workload capabilities before starting a measured attempt.
 import hashlib
 import json
 import os

@@ -1,3 +1,4 @@
+/* Aggregate scheduler events in maps so userspace reads counters instead of streaming every event. */
 #include "vmlinux.h"
 #include <bpf/bpf_core_read.h>
 #include <bpf/bpf_helpers.h>

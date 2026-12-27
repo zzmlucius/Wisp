@@ -1,4 +1,5 @@
 """LAPS-inspired confirmation of foreground rescues in the preloaded dual-pressure Agent."""
+# Single-tick votes corroborate an existing rescue proposal rather than create independent actions.
 from Agent.Model.features import window_vector
 from Agent.Model.outcomes.dual_pressure import short_vector
 from Agent.Model.scoring import ScoredWindow
@@ -17,6 +18,7 @@ def settings():
     return dict(rule=RULE, decay=DECAY, threshold=MIN_VOTE, minimum_mean=MIN_MEAN, ticks=2)
 
 
+# Both constituent ticks must independently support the already proposed rescue.
 def corroborate(predictor, samples, window, target, bounds, config):
     """The trained two-second head must already recommend this action on its own.
 
@@ -59,6 +61,7 @@ class VoteGate(Gate):
         super().__init__(config, initial=initial)
         self.predictor, self.samples = predictor, samples
 
+    # Accelerated voting may shorten confirmation, but cannot bypass a post-switch residence.
     def evaluate(self, prediction, current, since, now, *, confirmed_ns=None):
         action, reply = super().evaluate(prediction, current, since, now, confirmed_ns=confirmed_ns)
         reply['decision_rule'] = RULE

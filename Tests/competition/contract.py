@@ -1,4 +1,5 @@
 """Lock runtime sources, workload order, VM settings and scoring before a live run."""
+# Stage source files and workload settings together so the guest executes a traceable protocol.
 from hashlib import sha256
 from pathlib import Path
 

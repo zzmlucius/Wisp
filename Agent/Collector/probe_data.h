@@ -1,3 +1,4 @@
+/* Userspace and BPF programs must agree on map value layout and counter widths. */
 #ifndef WISP_PROBE_DATA_H
 #define WISP_PROBE_DATA_H
 #define WAKE_BUCKETS 64

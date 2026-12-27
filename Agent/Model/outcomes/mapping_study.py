@@ -1,4 +1,5 @@
 """Paired mapping sensitivity on fixed-policy development traces. No fitting or selection."""
+# Replay parameter alternatives on observed trajectories without claiming unmeasured performance.
 from collections import Counter
 from dataclasses import asdict
 from math import log1p

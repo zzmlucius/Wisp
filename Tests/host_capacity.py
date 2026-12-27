@@ -1,4 +1,5 @@
 """Read-only Fedora telemetry during training acquisition or final evaluation."""
+# Host telemetry provides context for guest measurements and never changes the host power policy.
 import argparse
 from datetime import datetime, timezone
 import json

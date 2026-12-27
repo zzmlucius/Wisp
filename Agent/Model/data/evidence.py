@@ -1,4 +1,5 @@
 """Shared readers for the audited run table and Collector windows."""
+# Use the audited run identities to join measurements with their own collector traces.
 from decimal import Decimal
 import math
 

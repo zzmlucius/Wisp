@@ -1,4 +1,5 @@
 """Shared HOLD estimate and directional pair supervision for all scheduler actions."""
+# Shared HOLD estimates prevent contradictory absolute pass scores across candidate pairs.
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 

@@ -1,3 +1,4 @@
+/* Record requests in worker-private pages; defer file writes until the workers have joined. */
 /* Included only by the diagnostic copy of the pinned schbench. Each worker
  * writes private pages. File I/O happens in main after all threads joined. */
 #include <time.h>

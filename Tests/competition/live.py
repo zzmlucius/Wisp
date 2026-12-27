@@ -1,4 +1,5 @@
 """openEuler-only workload and scheduler adapters. No training or offline labels."""
+# Keep the Agent alive across workload phases while fixed-policy arms omit its collector.
 from contextlib import ExitStack, closing
 import csv
 from pathlib import Path

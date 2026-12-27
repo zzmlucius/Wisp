@@ -1,4 +1,5 @@
 """Portable paired-outcome estimator with an independent short rescue window."""
+# The short head accelerates foreground rescue; throughput optimization still uses the long head.
 from ..features import POLICIES, UnusableWindow, observation_contract, window_vector
 from ..predictor import ActionPredictor
 from ..scoring import ScoredWindow
@@ -6,6 +7,7 @@ from Agent.Switcher.mapping import validate
 from .models import LocalPressure
 
 
+# Require two fresh ticks from one policy epoch before considering accelerated rescue.
 def short_vector(policy, samples, obs, bounds):
     """Use exactly the latest two ticks from one observed policy epoch."""
     chunk = list(samples)[-2:]
@@ -69,6 +71,7 @@ class DualPressure(ActionPredictor):
     def to_portable(self):
         return dict(short=self.short.to_portable(), long=self.long.to_portable())
 
+    # Try urgent foreground rescue first; fall back to the full five-tick gain estimate.
     def score_actions(self, current_policy, samples, *, bounds=None):
         obs = self.schema["observation"]
         try:

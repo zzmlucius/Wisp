@@ -1,4 +1,5 @@
 """Shared feature contract for training and live prediction."""
+# Training and runtime must agree on feature order, units, validity and observation boundaries.
 import json
 import math
 import re
@@ -129,6 +130,7 @@ def validate_schema(schema):
         raise ValueError("Invalid feature_schema.json")
 
 
+# Reject windows that cross a policy boundary or contain stale, missing or misaligned metrics.
 def window_vector(policy, samples, schema, *, bounds=None, first=False, skip_unusable=False):
     """Return one vector and its actual bounds; caller limits samples to one policy period."""
     if policy not in POLICIES:

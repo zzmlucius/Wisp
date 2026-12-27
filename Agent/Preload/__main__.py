@@ -1,4 +1,5 @@
 """Run a trusted Wisp policy on the guest without benchmark jobs."""
+# Only the dedicated guest performs scheduler actions; the CLI validates inputs first.
 import argparse
 from contextlib import ExitStack
 import os

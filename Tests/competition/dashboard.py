@@ -1,4 +1,5 @@
 """Portable, self-contained view of the same records as the competition report."""
+# Display measured records and their diagnostics without substituting simulated outcomes.
 from html import escape
 
 from .plan import MODES, scenario_names

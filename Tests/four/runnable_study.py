@@ -1,4 +1,5 @@
 """Audit the four snapshots per second used in the final evaluation."""
+# Check raw subsecond samples and their aggregation so timing bias remains visible in the evidence.
 import csv
 from hashlib import sha256
 from itertools import zip_longest

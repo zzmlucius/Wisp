@@ -1,4 +1,5 @@
 """Pure action selection and per-policy temporal state. No kernel operations."""
+# Temporal filtering and gain selection are pure logic; kernel operations belong to the controller.
 from dataclasses import asdict, dataclass, field, replace
 import math
 
@@ -91,6 +92,7 @@ def validate(window):
             raise ValueError("Invalid outcome source")
 
 
+# Convert measured work losses into fractions of the prediction horizon before subtracting them.
 def action_gains(current, actions, cfg):
     """Fractional gains over HOLD. Losses are equivalent work seconds, not startup time."""
     gains = {current: {"front": 0., "back": 0.}}
@@ -109,6 +111,7 @@ def action_gains(current, actions, cfg):
     return gains
 
 
+# Apply risk and support vetoes before giving priority to foreground rescue.
 def outcome_route(o, gain, cfg):
     """First veto or eligible branch for a single candidate, before ranking."""
     if o is None or o.support < cfg.min_configs:
@@ -130,6 +133,7 @@ def outcome_route(o, gain, cfg):
     return "background_gain"
 
 
+# A tie or absent safe gain preserves the current scheduler.
 def choose_outcome(current, actions, cfg, *, gains=None):
     """HOLD has zero gain. Compare progress only when both options look feasible."""
     if all(o is None for o in actions.values()):
@@ -173,6 +177,7 @@ def select(window, cfg=MappingConfig()):
                 window_start_ns=window.start_ns, window_end_ns=window.end_ns, **extra)
 
 
+# Use EMA for noisy estimates, but let current risk and missing support veto stale optimism.
 def smooth(window, previous, cfg):
     def blend(new, old):
         if new is None or old is None:
@@ -254,6 +259,7 @@ class Gate:
     def check(self, prediction, current, since, now):
         return self.evaluate(prediction, current, since, now)[0]
 
+    # Reset evidence across gaps or regime changes, then enforce confirmation and residence.
     def evaluate(self, prediction, current, since, now, *, confirmed_ns=None):
         # A workload phase can start after the policy was confirmed.
         confirmed = since if confirmed_ns is None else confirmed_ns

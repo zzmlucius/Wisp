@@ -1,4 +1,5 @@
 """Build the Wisp training dataset from archived mixed workload attempts."""
+# Join measured system states with workload outcomes before creating model inputs.
 import argparse
 from collections import Counter, defaultdict
 from pathlib import Path

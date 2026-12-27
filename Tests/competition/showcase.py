@@ -1,4 +1,5 @@
 """Steady and changing workloads on a single, continuously running Agent."""
+# Separate steady-state holding from workload-change responses when summarizing policy behavior.
 from statistics import median
 
 from .plan import MODES, scenario_names

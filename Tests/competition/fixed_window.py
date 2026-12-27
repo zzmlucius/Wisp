@@ -1,4 +1,5 @@
 """One common, left-closed scoring interval for both workloads and all arms."""
+# Foreground requests and background events must use exactly the same half-open time interval.
 import csv
 import math
 import os
@@ -15,6 +16,7 @@ WINDOW = dict(version=1, run_s=RUN_S, score_s=SCORE_S, origin='max_exec_monotoni
               interval='[start,end)', front='completed_requests', back='completed_events')
 
 
+# Reject compressed event records that straddle a scoring boundary.
 def event_counts(path, child, threads, expected, start, end):
     """The probe compacts only spans that lie wholly on one side of each boundary."""
     last = {}
@@ -87,6 +89,7 @@ def requests(stage, child, start, end, front):
     return len(values), percentile(values), len(all_values)
 
 
+# Use the common execution interval for both foreground latency and background event counts.
 def measure(stage, execution, sync, row):
     """Retain the native 65 s result and re-derive the primary score from both traces."""
     from Tests.Bench.Mixbench.mixbench_runner import results

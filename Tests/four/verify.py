@@ -1,4 +1,5 @@
 """Offline cross-checks for the published checkout. No sudo, VM or workload."""
+# Checkout fingerprints may change after source edits; original run identities remain historical evidence.
 import argparse
 from hashlib import sha256
 from pathlib import Path

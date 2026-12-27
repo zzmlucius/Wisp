@@ -1,4 +1,5 @@
 """Validate the pinned schbench binary and construct native workload commands."""
+# Verify native capabilities and CPU affinity before assembling the schbench command line.
 import hashlib
 import json
 import math

@@ -1,4 +1,5 @@
 """Read final whole-run schbench statistics and compare independent attempts."""
+# Parse final native statistics rather than mixing intermediate progress lines into the score.
 import json
 import math
 from pathlib import Path

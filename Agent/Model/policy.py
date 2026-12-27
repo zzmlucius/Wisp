@@ -1,4 +1,5 @@
 """Portable, versioned snapshots of a trained Wisp model and its runtime decisions."""
+# A policy identity binds model artifacts, observation schema and mapping parameters together.
 import argparse
 from dataclasses import asdict, dataclass
 from hashlib import sha256

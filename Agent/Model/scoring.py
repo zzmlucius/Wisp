@@ -1,10 +1,12 @@
 """Model output for one observation. No scheduler authority or switching thresholds."""
+# Joint outcomes retain both absolute pass probabilities and gains relative to the current policy.
 from dataclasses import dataclass
 from typing import Literal
 
 from .features import PolicyName
 
 
+# Derive absolute pass probabilities from the same joint events used to estimate relative gains.
 @dataclass(frozen=True)
 class Outcome:
     """Joint foreground outcomes relative to HOLD, on comparable runs only."""

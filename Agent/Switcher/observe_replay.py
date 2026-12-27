@@ -1,4 +1,5 @@
 """Re-evaluate mapping choices on a fixed-policy observation. No model or kernel access."""
+# A fixed-policy trace can compare recommendations but cannot reveal post-switch performance.
 import argparse
 import json
 from pathlib import Path

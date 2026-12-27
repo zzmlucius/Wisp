@@ -1,4 +1,5 @@
 """Short, counterbalanced blocks for the 14-vCPU openEuler Wisp guest."""
+# Balance time order with reversed even blocks while keeping workload points deterministic.
 from itertools import product
 import random
 

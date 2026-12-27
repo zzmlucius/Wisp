@@ -1,4 +1,5 @@
 """Reproduce the two README charts from the verified four-way transfer archive."""
+# Charts include every matched valid phase and use the same measurements as the published report.
 import argparse
 import csv
 from hashlib import sha256

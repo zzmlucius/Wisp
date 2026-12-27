@@ -1,3 +1,4 @@
+/* Use absolute deadlines to avoid accumulating sleep drift across sampling periods. */
 #define _POSIX_C_SOURCE 200809L
 #include "internal.h"
 #include <errno.h>
@@ -58,6 +59,7 @@ int MonitorLoopNs(uint64_t period, MonitorContext *ctx, MonitorSink sink, void *
         if (snap(ctx, vector, &meta) < 0)
             return -1;
         if (ctx->runnable_median) {
+            /* The first tick has no preceding four-sample interval to aggregate. */
             if (baseline) {
                 meta.status[IND_RUNNABLE] = MON_BASELINE;
                 vector[IND_RUNNABLE] = NAN;
@@ -83,8 +85,10 @@ int MonitorLoopNs(uint64_t period, MonitorContext *ctx, MonitorSink sink, void *
         uint64_t now;
         if (monitor_now(&now) < 0)
             return -1;
+        /* Skip missed deadlines instead of emitting a burst of catch-up samples. */
         deadline += ((now - deadline) / period + 1) * period;
         if (ctx->runnable_median) {
+            /* Three intermediate reads plus the next main tick form one median window. */
             for (int i = 0; i < RUNNABLE_SAMPLES-1; i++) {
                 uint64_t slot = deadline - period + (i+1) * (period / RUNNABLE_SAMPLES);
                 int rc = sleep_until(ctx, slot);

@@ -1,4 +1,5 @@
 """Shared steady controls, timed handoffs and equivalent losses at three development loads."""
+# Matched hold controls separate transition losses from the target scheduler's steady performance.
 from contextlib import closing, contextmanager
 from itertools import product
 import json
@@ -185,6 +186,7 @@ def measure(folder, job, cfg, interrupts, paths, options):
     return result
 
 
+# Compare switched runs against matched hold controls and clamp median losses to nonnegative costs.
 def estimate_point(rows):
     by_arm = {(r['repeat'], r['source'], r['target']): r for r in rows}
     costs, raw = {}, {}
@@ -232,6 +234,7 @@ def tables(study):
     return {name: dict(centers=p['centers'], costs=p['costs']) for name, p in study['profiles'].items()}
 
 
+# Bind all measured directions and scheduler artifacts into a new immutable policy identity.
 def freeze(root, base, rows):
     study = estimate(rows)
     data = plan.read(base)

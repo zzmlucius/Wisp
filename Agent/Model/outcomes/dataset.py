@@ -1,4 +1,5 @@
 """One current observation with masked supervision from the same experimental round."""
+# Alternate scheduler outcomes supply labels, never alternate scheduler observations as input.
 from collections import defaultdict
 from dataclasses import dataclass
 import math
@@ -23,6 +24,7 @@ class Example:
     batch_id: str = ""  # identifies independent repeats, never a feature
 
 
+# Mask missing outcomes and learn throughput ratios only when both foreground runs pass.
 def targets(current, group):
     """Keep ties and failures. A technical failure supplies no label for its action."""
     result = {}

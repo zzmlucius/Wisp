@@ -1,4 +1,5 @@
 """Portable experiment schedule and result identity. Standard library only."""
+# Persist the shuffled order and score against that exact plan rather than regenerating it later.
 import hashlib
 import json
 import random

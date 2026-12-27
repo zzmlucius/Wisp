@@ -1,4 +1,5 @@
 """Session, preflight and queue control for Finegraintest."""
+# One authorization session covers the queue while cleanup remains responsible for every child.
 import contextlib
 from datetime import datetime, timezone
 import json
@@ -33,6 +34,7 @@ def write_status(path, status):
     temporary.replace(path)
 
 
+# Keep one parent authorization alive so later queue steps do not prompt again.
 class Authorization:
     """All sudo children share this Python parent, including refreshes."""
     def __init__(self, log):

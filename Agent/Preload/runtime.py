@@ -1,4 +1,5 @@
 """One real Wisp Agent lifetime, with an optional workload driver."""
+# The context-managed controller restores scheduler state even when its workload driver fails.
 from contextlib import ExitStack, closing
 from types import SimpleNamespace
 import time

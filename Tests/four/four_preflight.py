@@ -1,4 +1,5 @@
 """Read-only guest checks. Stream over the existing SSH session before uploading."""
+# Reject incompatible guest environments before uploading a batch or acquiring scheduler ownership.
 import os
 from pathlib import Path
 import shutil

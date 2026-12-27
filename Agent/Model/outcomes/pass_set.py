@@ -1,4 +1,5 @@
 """Fit the distribution of observed passing sets from the current policy's state."""
+# Model joint passing sets so candidate scores remain consistent with a shared current state.
 from math import fsum
 
 from ..features import POLICIES

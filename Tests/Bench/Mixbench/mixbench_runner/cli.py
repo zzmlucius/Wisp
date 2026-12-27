@@ -1,4 +1,5 @@
 """One shared scheduler and sampler for foreground/background native workloads."""
+# Freeze inputs before randomized execution and retain technical errors alongside performance scores.
 import csv
 from datetime import datetime, timezone
 import hashlib

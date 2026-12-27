@@ -1,4 +1,5 @@
 """Fit and evaluate pairwise policies using shared configuration-held-out folds."""
+# Configuration-level partitions keep matched and reciprocal examples out of opposing folds.
 import argparse
 import json
 from collections import Counter, defaultdict

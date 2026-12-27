@@ -1,3 +1,4 @@
+# Recheck kernel ownership before acting and invalidate samples after every policy transition.
 import logging
 from collections.abc import Mapping
 from collections import deque
@@ -23,6 +24,7 @@ class Switcher:
             raise PolicyError("Switcher's initial state must be default")
         self._record("default", state, initial=True)
 
+    # Start a fresh observation epoch only after the new kernel state has been confirmed.
     def _record(self, policy, state, *, initial=False):
         self.gate = Gate(self.mapping, initial=initial)
         self.policy = policy
@@ -30,6 +32,7 @@ class Switcher:
         self.confirmed_ns = monotonic_ns()
         self.samples.clear()
 
+    # Treat fallback as successful only after the kernel reports a verified default state.
     def _fallback_to_default(self):
         if self.controller.active:
             unexpected = self.controller.stop()
@@ -80,6 +83,7 @@ class Switcher:
             return action
         return self.apply(reply, expires_ns=reply["window_end_ns"] + MAX_WINDOW_AGE_NS)
 
+    # Revalidate ownership and freshness immediately before issuing an irreversible kernel handoff.
     def apply(self, prediction, *, expires_ns=None):
         # Recheck the kernel after prediction, immediately before acting.
         if not self._still_current():

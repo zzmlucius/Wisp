@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Stage sources into a fresh guest directory and preserve the original training archive on retrieval.
 # Fedora desktop launcher. Only the guest runs benchmarks or changes schedulers.
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."

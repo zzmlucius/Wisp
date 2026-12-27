@@ -1,4 +1,5 @@
 """Partition raw runs before creating directional training pairs."""
+# Derive partitions from source runs before expanding them into correlated training examples.
 from collections import defaultdict
 from datetime import datetime
 import re

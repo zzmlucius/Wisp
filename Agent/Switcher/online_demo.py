@@ -1,4 +1,5 @@
 '''Online decision loop and short integration experiment for Wisp.'''
+# Workload integration and standalone observation reuse the same online decision machinery.
 import argparse
 import json
 import os

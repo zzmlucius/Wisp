@@ -1,4 +1,5 @@
 """Read and cross-check Finegraintest and Mixbench records."""
+# Validate archived paths and measurements before treating any row as training evidence.
 import csv
 import hashlib
 import json

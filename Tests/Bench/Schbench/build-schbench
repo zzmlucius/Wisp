@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Verify the vendored upstream digest before creating the local binary and provenance record.
 """Build the pinned upstream schbench locally without installing system files."""
 import json
 import os

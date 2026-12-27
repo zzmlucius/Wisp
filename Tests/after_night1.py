@@ -1,4 +1,5 @@
 """查询 openEuler 队列或取回一次训练采集、最终泛化测试的结果。"""
+# Fetch into a new local directory so a repeated retrieval cannot overwrite original evidence.
 import argparse
 import os
 from pathlib import Path

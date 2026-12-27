@@ -1,4 +1,5 @@
 """Secondary, matched short-window measurements. Never fill gaps in native scores."""
+# Short-window diagnostics supplement whole-phase scores and never replace missing primary evidence.
 import csv
 from hashlib import sha256
 from math import ceil

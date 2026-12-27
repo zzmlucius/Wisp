@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Build each scheduler from its compatible pinned revision and record the resulting binary digests.
 # Keep the Wisp-compatible Bpfland separate from LAVD and Rusty.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)

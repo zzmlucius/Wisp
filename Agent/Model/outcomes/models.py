@@ -1,4 +1,5 @@
 """Interchangeable estimators for the same grouped, partially observed outcomes."""
+# Every estimator learns the same joint outcomes and conditional background gains.
 from collections import Counter, defaultdict
 from dataclasses import asdict
 from math import dist, exp, fsum, isfinite
@@ -164,6 +165,7 @@ class LocalPressure(PressureLookup):
             raise ValueError("Local pressure only supports pressure features")
         self._fit_radius()
 
+    # Estimate support from training geometry rather than a bounding box that admits unobserved holes.
     def _fit_radius(self):
         self.radius = {}
         for current, entries in self.history.items():
@@ -211,6 +213,7 @@ class LocalPressure(PressureLookup):
             return ["pressure_distance"]
         return []
 
+    # Include distance ties so arbitrary configuration identifiers cannot change the recommendation.
     def lookup(self, current, vector):
         entries = sorted(self.distances(current, vector), key=lambda x: x[0])
         # Include every tie at the edge, so config IDs never break a tie.

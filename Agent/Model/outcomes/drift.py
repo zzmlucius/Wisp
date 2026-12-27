@@ -1,4 +1,5 @@
 """Compare two audited development archives. Never emit features or training labels."""
+# Differences between archives are diagnostic evidence, not permission to mix environments.
 import argparse
 from collections import defaultdict
 from pathlib import Path

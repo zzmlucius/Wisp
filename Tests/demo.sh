@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Reuse the deployed frozen policy and retrieve the actual short-run report for immediate viewing.
 # Fedora launches the batch. Only the dedicated openEuler guest can switch.
 set -euo pipefail
 cd "$(dirname "$0")/.."

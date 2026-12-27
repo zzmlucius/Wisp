@@ -1,4 +1,5 @@
 """schbench workload adapter using Wisp's existing measurement harness."""
+# Keep the common control package importable when this adapter is invoked directly.
 from pathlib import Path
 import sys
 

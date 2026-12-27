@@ -1,3 +1,4 @@
+/* Keep probe availability explicit so an unavailable eBPF source cannot masquerade as zero activity. */
 #include "internal.h"
 #include <errno.h>
 #include <stdio.h>
@@ -105,6 +106,7 @@ fail:
     return NULL;
 }
 
+/* Read the shared map layout without changing probe ownership. */
 int probe_read(struct Probe *p, void *values)
 {
     unsigned int key = 0;
@@ -132,6 +134,7 @@ struct Probe *probe_create(const char *path, bool rq, size_t count, char status[
     return NULL;
 }
 
+/* Read the shared map layout without changing probe ownership. */
 int probe_read(struct Probe *p, void *values)
 {
     (void)p;

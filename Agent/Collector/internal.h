@@ -1,3 +1,4 @@
+/* Internal source readers share context state; public callers use the API in monitor.h. */
 #ifndef WISP_MONITOR_INTERNAL_H
 #define WISP_MONITOR_INTERNAL_H
 #include "monitor.h"

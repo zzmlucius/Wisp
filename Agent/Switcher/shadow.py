@@ -1,4 +1,5 @@
 """Summarize suggestions on a fixed-policy stream, without inferring workload outcomes."""
+# Shadow variants observe the same stream but never receive control of the kernel scheduler.
 from dataclasses import replace
 import json
 from statistics import median

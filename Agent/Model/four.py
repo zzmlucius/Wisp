@@ -1,4 +1,5 @@
 """Portable four-way policy. Keep RC1 snapshots and their replay code immutable."""
+# All candidates for one observation must use consistent neighbors and the same HOLD estimate.
 from dataclasses import dataclass, replace
 from math import isclose
 from pathlib import Path
@@ -41,6 +42,7 @@ class FourPressure(DualPressure):
         super().__init__(base.short, base.long, base.schema, base.environment)
         self.extensions = list(zip(BANKS[1:], models[1:], strict=True))
 
+    # Choose one supported population for the whole observation, then veto weak absolute candidates.
     def score_actions(self, current_policy, samples, *, bounds=None):
         window = super().score_actions(current_policy, samples, bounds=bounds)
         # Preserve calibrated origins when supported. For the other two SCX
@@ -74,6 +76,7 @@ class FourPressure(DualPressure):
         return replace(window, shared_hold=True)
 
 
+# Check identities and observation contracts before constructing any runtime policy.
 def load(path):
     data = read_json(path)
     key = data.pop('policy_id')

@@ -1,4 +1,5 @@
 """The same preloaded, four-action Agent for production and closed-loop trials."""
+# Production and workload-driven evaluation use the same controller and switching gate.
 from contextlib import ExitStack, closing, contextmanager
 import time
 from types import SimpleNamespace
@@ -9,6 +10,7 @@ from Agent.Preload.four.controller import FourController
 from .gate import FourSwitcher
 
 
+# Register cleanup before opening the controller so partial startup is covered.
 @contextmanager
 def activated(config, folder, interrupts, paths):
     controller = FourController(config['schedulers'], folder, interrupts, paths,
@@ -22,6 +24,7 @@ def activated(config, folder, interrupts, paths):
             raise RuntimeError(error)
 
 
+# Share the production monitor loop with optional workload-driven evaluation.
 def run(policy, folder, config, options, interrupts, paths, *, seconds=0, driver=None):
     main.check_environment(policy.predictor, config['cpus'], automatic=True)
     start = time.monotonic()

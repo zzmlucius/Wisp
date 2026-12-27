@@ -1,4 +1,5 @@
 """One openEuler batch. Freeze all twelve transition prices before re-evaluation."""
+# Complete development calibration and freeze all directions before entering either evaluation track.
 import argparse
 from contextlib import ExitStack
 from dataclasses import asdict

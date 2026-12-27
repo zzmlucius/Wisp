@@ -1,4 +1,5 @@
 """Align confirmed Agent actions with workload clocks after a closed-loop trial."""
+# Attribute reactions using actual workload and confirmation clocks, not the requested scenario order alone.
 import json
 from statistics import median
 

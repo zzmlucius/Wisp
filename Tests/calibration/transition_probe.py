@@ -1,4 +1,5 @@
 """Build a diagnostic schbench copy, leaving the competition binary untouched."""
+# Keep the upstream source pinned and inject tracing only into a separate diagnostic build.
 import hashlib
 from pathlib import Path
 import subprocess

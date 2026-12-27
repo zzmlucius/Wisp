@@ -1,4 +1,5 @@
 """First-night pilot and coarse sweeps. Run via Tests/night1.sh on the host."""
+# Audit anchors across blocks before exporting a training index from the completed sweep.
 import argparse
 from contextlib import redirect_stdout
 from datetime import datetime, timezone

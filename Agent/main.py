@@ -1,4 +1,5 @@
 '''Wisp standalone runner. No benchmark jobs; load the model just once.'''
+# The collector, predictor and controller share one lifetime so cleanup covers every exit path.
 import argparse
 from contextlib import ExitStack
 from dataclasses import asdict

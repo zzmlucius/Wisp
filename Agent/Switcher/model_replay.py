@@ -1,4 +1,5 @@
 """Re-score real Collector data on the policy path actually observed. No controller."""
+# Re-evaluate scores only within policy epochs that actually occurred in the recording.
 import argparse
 from collections import deque
 from dataclasses import asdict, replace

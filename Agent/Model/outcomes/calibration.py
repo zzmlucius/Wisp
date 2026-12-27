@@ -1,4 +1,5 @@
 """Fit probability corrections only on predictions from inner held-out runs."""
+# Probability corrections must be learned from out-of-fold predictions to avoid optimistic scores.
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from math import fsum

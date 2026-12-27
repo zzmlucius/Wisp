@@ -1,4 +1,5 @@
 """Fit a grouped outcome model on already audited Wisp windows. No workloads run."""
+# Training consumes audited archives; evaluation workloads are not launched by this module.
 import argparse
 from dataclasses import asdict
 from importlib import import_module

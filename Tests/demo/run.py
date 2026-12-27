@@ -1,4 +1,5 @@
 """Short real-workload video demonstration, excluded from formal evaluation."""
+# Use the frozen runtime for a short live comparison and report only actions present in its event log.
 import argparse
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
@@ -21,6 +22,7 @@ from Tests.calibration import transition_probe
 POINTS = ['11/5/540', '5/13/320']
 
 
+# Tail only complete JSON lines so an in-progress log write cannot produce a fake action.
 @contextmanager
 def terminal(root):
     """Follow actual decision events. Never invent or force a policy change."""
@@ -93,6 +95,7 @@ def locate():
 
 
 
+# Report missing phases explicitly and compare only phases measured successfully in both arms.
 def report(root):
     state = plan.read(root/'status.json')
     records, events = {}, []
@@ -149,6 +152,7 @@ def report(root):
     print('运行报告', root/'report.html', flush=True)
 
 
+# Use the released model and actual runtime; workload choice never forces a scheduler transition.
 def guest():
     root = Path('output').resolve()
     root.mkdir()

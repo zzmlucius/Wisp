@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
+// Preparation reports readiness first; only the private activation command permits attachment.
 // Control socket inherited as stdin. No public socket, pinning or reuse.
 use std::io::{self, Read, Write};
 use std::os::fd::AsFd;

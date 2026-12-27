@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Keep one SSH control connection for authentication, execution and retrieval of the complete batch.
 # Fedora launches the batch. Only the dedicated openEuler guest can switch.
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -1,4 +1,5 @@
 """Held-out decisions, fixed-policy baselines and gain diagnostics."""
+# Keep missing evidence distinct from a measured failure when comparing held-out decisions.
 from collections import defaultdict
 from dataclasses import asdict
 import json

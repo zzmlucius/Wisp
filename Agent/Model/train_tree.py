@@ -1,4 +1,5 @@
 """Compatibility entry point for the original multiclass training and predictor imports."""
+# Preserve old imports while delegating training to the multiclass implementation.
 if not __package__:
     import sys
     from pathlib import Path

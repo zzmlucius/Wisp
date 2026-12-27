@@ -1,4 +1,5 @@
 """Audit completed staged queues. Run as python3 -m Tests.stage_report."""
+# Require complete scheduler rosters and comparable control speeds before accepting training evidence.
 import argparse
 from collections import Counter, defaultdict
 import csv

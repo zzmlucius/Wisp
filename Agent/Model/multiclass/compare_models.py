@@ -1,4 +1,5 @@
 """Compare tree and forest predictions on identical held-out records."""
+# Reuse identical held-out examples so model comparisons reflect estimator differences.
 import argparse
 from pathlib import Path
 from statistics import mean

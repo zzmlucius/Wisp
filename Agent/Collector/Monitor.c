@@ -1,3 +1,4 @@
+/* Read each metric from its declared source and preserve validity alongside its numeric value. */
 #define _GNU_SOURCE
 #include "internal.h"
 #include <ctype.h>

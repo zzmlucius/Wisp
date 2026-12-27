@@ -1,3 +1,4 @@
+/* The preload probe records completion clocks while leaving the native benchmark work intact. */
 /*
  * Timing probe for Wisp's own sysbench 1.0.20 CPU job (no warmup or checkpoints).
  * Each worker reads the monotonic timer at sb_event_stop immediately before

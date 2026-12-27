@@ -1,4 +1,5 @@
 """Unprivileged two-child gate; all descendants stay in the outer owned session."""
+# Release both workloads through a shared start gate and retain child clocks for overlap validation.
 import json
 import os
 from pathlib import Path

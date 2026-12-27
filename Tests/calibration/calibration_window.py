@@ -1,4 +1,5 @@
 """Recheck a long schbench tail for window-only calibration, never for whole-run scores."""
+# A late process exit is acceptable only when independent evidence covers the entire scored interval.
 from Tests.competition.plan import read
 
 

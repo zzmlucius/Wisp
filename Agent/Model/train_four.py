@@ -1,4 +1,5 @@
 """Rebuild the four-way weights from the original development queues only."""
+# Only the named development archives may contribute examples to the released model banks.
 import argparse
 from collections import defaultdict
 from dataclasses import replace
@@ -22,6 +23,7 @@ STAGES = {'boundary': ('night1.wXmuQLQn', ('boundary',)),
 HISTORY = '3abdd04aafd6212c4496112b83e5c433af3e974c38418cfdcaaf9ca77b21c7b0'
 
 
+# The fixed allowlist prevents later evaluation archives from entering a model rebuild.
 def sources(name):
     """Use a fixed allowlist. Never discover queues by scanning the results tree."""
     if name == 'historical':
@@ -54,6 +56,7 @@ def sources(name):
         yield root, configs, attempts
 
 
+# Summarize overlapping windows per run so long traces do not receive extra training weight.
 def vectors(root, config, row, obs):
     """Represent each run once per head, independent of how many windows overlap."""
     samples, bounds = observed_window(root / row['run_id'], config, obs)
@@ -70,6 +73,7 @@ def vectors(root, config, row, obs):
     return tuple([median(col) for col in zip(*windows, strict=True)] for windows in (short, long))
 
 
+# Keep complete matched rounds together when constructing the three directional labels.
 def train_bank(name, schema, environment):
     obs = schema['observation']
     short, long, ids = [], [], set()

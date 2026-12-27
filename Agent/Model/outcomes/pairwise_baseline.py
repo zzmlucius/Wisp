@@ -1,4 +1,5 @@
 """Re-fit Pairwise S where a fold holds out complete configurations."""
+# Split configurations before fitting pairwise labels so reciprocal pairs stay in one fold.
 import argparse
 from pathlib import Path
 

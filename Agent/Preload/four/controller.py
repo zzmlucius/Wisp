@@ -1,4 +1,5 @@
 """One private prepare/activate channel per SCX scheduler, one kernel owner."""
+# Candidates may be prepared concurrently, but only one scheduler may own the kernel attachment.
 from contextlib import ExitStack
 from hashlib import sha256
 import json
@@ -11,6 +12,7 @@ from Tests.Bench.Compile.compilebench_runner.policy import PolicyError, Schedule
 from .artifacts import PINS, validate_manifest
 
 
+# Verify content digests as well as commits; identical display versions can hide incompatible BPF code.
 def binaries(directory, frozen=None):
     if (directory/'scx.rev').read_bytes() != PINS.read_bytes():
         raise ValueError('预加载版本不匹配，Wisp 的 Bpfland 需要 e7b3a21，请重新构建 Agent/Preload/four/build.sh')
@@ -91,6 +93,7 @@ class FourController(Scheduler):
     def active(self):
         return self.owner is not None and self.owner.active
 
+    # Prepare every candidate while verifying that none has acquired the kernel attachment.
     def open(self):
         initial = self.initial()
         if self.stack is None or initial['state'] != 'disabled' or initial['ops'] is not None or initial['switch_all'] != '0':
@@ -117,6 +120,7 @@ class FourController(Scheduler):
         self.owner = None
         return issue
 
+    # Return through default before activation; recreate the consumed standby for a later handoff.
     def select(self, target, logfile):
         if target not in POLICIES or self.active or self.initial()['state'] != 'disabled':
             raise ControlError('切换前要求已恢复 default')

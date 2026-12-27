@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Build pinned sources before runtime so compilation is never part of a live policy handoff.
 # Build in an isolated export. Never replace the system scheduler.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)

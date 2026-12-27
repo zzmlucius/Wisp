@@ -1,4 +1,5 @@
 """Label newly fetched data without changing any original records."""
+# Add a source note without rewriting any measurements in the fetched archive.
 
 
 def annotate(folder):

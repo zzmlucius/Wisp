@@ -1,4 +1,5 @@
 """Train and validate Wisp scheduler models on held-out workload configurations."""
+# Hold out whole workload configurations to avoid learning from repeated versions of a test case.
 import argparse
 from collections import Counter
 import hashlib

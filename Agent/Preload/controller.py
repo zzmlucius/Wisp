@@ -1,4 +1,5 @@
 """Opt-in Switcher backend for default ↔ LAVD. Use with a batch authorization."""
+# Separate a prepared process from the active kernel scheduler and confirm each handoff.
 import json
 from pathlib import Path
 import subprocess

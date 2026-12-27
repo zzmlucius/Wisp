@@ -1,4 +1,5 @@
 """Audit TestData, derive preferences and export pairwise training evidence."""
+# Only match scheduler runs from comparable configurations and verify their native evidence.
 import argparse
 from collections import Counter, defaultdict
 import hashlib

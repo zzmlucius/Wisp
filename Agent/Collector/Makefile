@@ -1,3 +1,4 @@
+# Separate core and libbpf objects so optional probe support cannot reuse incompatible cached objects.
 CC ?= cc
 AR ?= ar
 CLANG ?= clang

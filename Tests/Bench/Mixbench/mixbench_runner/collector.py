@@ -1,4 +1,5 @@
 """Run the C collector in the existing coordinator, outside both load groups."""
+# Run monitoring outside the foreground and background groups to avoid charging it to either workload.
 from collections import Counter
 import csv
 import json
@@ -17,6 +18,7 @@ if not SOURCE.is_dir():
     SOURCE = BENCH_ROOT / "Collector"
 
 
+# Freeze the selected collector binary and probe before starting measured attempts.
 def prepare(cfg):
     """Build before the first attempt and freeze the actual executable/object."""
     options = cfg.get("collector", {})

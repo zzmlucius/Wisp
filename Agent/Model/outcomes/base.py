@@ -1,4 +1,5 @@
 """Shared inference domain for candidate outcome estimators."""
+# Keep feature selection and estimator support checks consistent across candidate models.
 from ..features import POLICIES
 from .pressure_tail import PRESSURE, PressureTail, cpu_boundary
 

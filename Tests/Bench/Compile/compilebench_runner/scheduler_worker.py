@@ -1,4 +1,5 @@
 """Privileged worker: only run commands registered before the batch starts."""
+# Commands are registered before the batch; the control protocol selects only those known commands.
 import json
 import os
 import select

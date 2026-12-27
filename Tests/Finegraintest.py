@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run a matrix of Mixbench workloads with a separate collector output prefix."""
+# Generate workload configurations and collect system states during the corresponding measured runs.
 import argparse
 from contextlib import ExitStack
 from datetime import datetime, timezone

@@ -1,3 +1,4 @@
+/* Export values, schema and per-metric status together so consumers can audit every sample. */
 // Collector is the boot program, drive the MonitorLoop.
 
 #define _GNU_SOURCE
@@ -171,6 +172,7 @@ static bool sudo_id(const char *key, unsigned long *result)
     return !errno && !*end && *result > 0 && *result < UINT32_MAX;
 }
 
+/* Drop attachment privileges before entering the ordinary sampling loop. */
 static int drop_attachment_privileges(void)
 {
     unsigned long uid, gid;

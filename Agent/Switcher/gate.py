@@ -1,4 +1,5 @@
 """Price a switch from pre-action pressure only, for both live and replay gates."""
+# Use only pre-action pressure to price a switch, avoiding information from its future outcome.
 from dataclasses import replace
 from math import dist, isclose, isfinite
 from statistics import median
@@ -32,6 +33,7 @@ def validate_profiles(profiles, mapping):
         replace(mapping, switch_costs=costs)  # Apply the same finite, nonnegative cost contract.
 
 
+# Use the cross-load median when pressure cannot distinguish two calibration centers.
 def nearest(profiles, current, observed):
     ranked = sorted((dist(observed, p['centers'][current]), key) for key, p in profiles.items())
     # If two loads cannot be distinguished, use the cross-load median.
@@ -47,6 +49,7 @@ class PressureGate(VoteGate):
             self.tables[name] = replace(config, switch_costs=profile['costs'])
         self.profile = None
 
+    # Price the action with the exact same observation span that produced its prediction.
     def evaluate(self, prediction, current, since, now, *, confirmed_ns=None):
         if not self.profiles or not isinstance(prediction, ScoredWindow):
             return super().evaluate(prediction, current, since, now, confirmed_ns=confirmed_ns)

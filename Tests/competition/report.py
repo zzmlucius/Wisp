@@ -1,4 +1,5 @@
 """Rebuild a comparison from one directory, without loading a model or Linux APIs."""
+# Pair matching phases before comparing policies and preserve all technical failures in the report.
 import csv
 import math
 from statistics import median

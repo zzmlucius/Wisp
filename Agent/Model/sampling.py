@@ -1,4 +1,5 @@
 """Adapt raw Collector ticks to the existing one-second CPU pressure contract."""
+# Subsecond samples are aggregated before inference to preserve the trained one-second contract.
 import math
 
 from .features import PRESSURE_METRICS, Sample
@@ -34,6 +35,7 @@ def merge_ticks(ticks, metrics):
     return Sample(ticks[-1].timestamp_monotonic_ns, dt, values, windows)
 
 
+# Resample the raw stream without changing the model decision frequency.
 def model_samples(stream, interval_ns, metrics):
     """Emit one model tick per full block. Never bridge missing ticks or fill a partial tail."""
     if interval_ns == SECOND:

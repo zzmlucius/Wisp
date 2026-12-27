@@ -1,4 +1,5 @@
 """Fold-local foreground evidence for CPU contention above the observed PSI range."""
+# Tail evidence is learned within each training fold and must not absorb held-out outcomes.
 from collections import defaultdict
 from dataclasses import dataclass
 from math import ceil, isfinite, ulp

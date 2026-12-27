@@ -1,4 +1,5 @@
 """Separate technical failures, request-p99 validity and foreground throughput constraints."""
+# A latency miss is a measured outcome, whereas a broken timing window invalidates the measurement.
 import csv
 import json
 import math

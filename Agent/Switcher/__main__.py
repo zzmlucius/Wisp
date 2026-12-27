@@ -1,4 +1,5 @@
 """Standalone openEuler four-scheduler Agent. No workload generator or training data."""
+# Validate the frozen policy and its binaries before granting the runtime scheduler authority.
 import argparse
 from contextlib import ExitStack
 from dataclasses import asdict, replace

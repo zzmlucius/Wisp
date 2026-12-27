@@ -1,4 +1,5 @@
 """Replay held-out fixed-policy samples up to the first admissible switch."""
+# After a hypothetical action diverges, subsequent observations no longer support that path.
 from collections import Counter
 from dataclasses import dataclass, replace
 import json

@@ -1,4 +1,5 @@
 """Shared configuration, environment and exclusive scheduler lock."""
+# Use the shared lock to prevent overlapping controllers from changing scheduler state.
 import fcntl
 import math
 import os

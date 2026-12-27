@@ -1,3 +1,4 @@
+/* Registration order defines vector positions; update the model schema when changing this contract. */
 /* Stable ID, CSV column, unit, scope, source */
 IND(CPU_MEAN, cpu_usage_mean, "%", "selected_online_cpus", CPU_STAT)
 IND(CPU_P90, cpu_usage_p90, "%", "selected_online_cpus", CPU_STAT)
