@@ -6,7 +6,7 @@ Workload-Informed Scheduling Policy
 
 Wisp 是面向 openEuler 的用户态 CPU 调度 Agent。当前台服务与后台计算任务争抢 CPU 时，Wisp 每秒评估一次前台达标概率和切换后的后台相对收益。它优先处理前台延迟风险，结合实测切换成本，决定保持当前策略，或通过 sched_ext 在 Linux default、LAVD、Bpfland、Rusty 之间切换。
 
-[模型架构](#模型架构) · [实测表现](#实测表现) · [快速使用](#快速使用) · [参数与模型](#参数与模型) · [扩展采集指标](#扩展采集指标) · [冻结配置](config.json) · [复现手册](docs/replay.md.in) · [测试入口](Tests/SOURCE.txt)
+[模型架构](#模型架构) · [实测表现](#实测表现) · [快速使用](#快速使用) · [参数与模型](#参数与模型) · [扩展采集指标](#扩展采集指标) · [策略扩展接口](#ebpf-策略扩展接口) · [冻结配置](config.json) · [复现手册](docs/replay.md.in) · [测试入口](Tests/SOURCE.txt)
 
 ## 模型架构
 
@@ -222,6 +222,36 @@ head -2 "$out/workload.csv"
 3. 在 `MonitorSources` 初始化列表注册 `[SYS_INFO] = read_sys_info`，注意给前一项补逗号。[snap.c](Agent/Collector/snap.c) 会调用它，错误状态不会被当成真实的零值。若复用已有的 `/proc` 数据源，直接在相应读取函数追加 `metric()` 即可。
 4. 执行 `make -C Agent/Collector all`，重跑上面的采集命令，检查 `host_uptime_s` 是否出现在 CSV 和元数据中，并核对状态和读数。
 5. [features.py](Agent/Model/features.py) 的 `feature_schema` 会读取新列。若需要用于新模型，在 `FEATURE_PROFILES` 为实验单独注册特征集，如 `"pressure_uptime": PRESSURE_METRICS | {"host_uptime_s"}`，然后通过 `observation_contract(profile="pressure_uptime")` 获取输入定义。已有模型不能直接增加输入维度，需重新采集、训练和标定。修改采集器后，原发布配置的源码校验会报告差异。
+
+## eBPF 策略扩展接口
+
+[Agent/hooks.py](Agent/hooks.py) 提供可选的只读接口。一个 `HookSkill` 声明 eBPF 挂载点、采集指标和用户态决策函数。以下三个示例只返回建议，未实现对应探针或执行器，默认 CPU 调度流程不调用它们。
+
+| 方向 | 预留 hook | 由探针适配器提供的单周期指标 | 策略建议 |
+|---|---|---|---|
+| 网络策略 | `cgroup_skb/egress` | `egress_excess_bytes`，超过预算的出站字节数 | 超额时复核出站限额 |
+| 安全策略 | `cgroup/sysctl` | `sysctl_writes`，写入尝试次数 | 有写入尝试时建议审计 |
+| cgroup 资源控制 | `tp/sched/sched_process_fork` | `bg_forks`，按后台 cgroup 过滤的派生事件数 | 有派生事件、模型估计前台收益为正且映射层确认前台救援时，建议复核后台 `cpu.weight` |
+
+**如何扩展。** 以 IPv4 连接尝试审计为例。扩展复用 [Collector 样本](Agent/Model/features.py)、[模型预测](Agent/Model/scoring.py)和[映射结果](Agent/Switcher/online.py)，无需改变冻结模型的输入维度，也无需再次推理或投票。
+
+1. 由外部探针适配器在样本副本中提供 `values["connect4_attempts"]`（本周期尝试次数）和 `windows["connect4_attempts"] = ("ok", start_ns, end_ns)`。时间使用单调时钟纳秒。
+2. 定义回调并合并到现有能力表。回调返回建议名称或 `None`。下例的 100 次仅为示例阈值。
+3. 在调用方取得本轮 `action, pred = switcher.gate.evaluate(...)` 后，传入样本 `sample`、原始预测 `primary` 和映射结果，读取建议列表。
+
+```python
+from Agent.hooks import HookSkill, SKILLS, preview
+
+def review_connections(value, prediction, reply):
+    return "audit_connections" if value >= 100 else None
+
+skills = {**SKILLS, "connections": HookSkill(
+    "cgroup/connect4", "connect4_attempts", review_connections
+)}
+suggestions = preview(sample, primary, action, pred, skills=skills)
+```
+
+`preview` 仅处理 `ready` 和 `unchanged`，并检查预测与映射窗口是否一致。缺失、无效或越界的指标会被跳过。注册挂载点名称不会自动加载探针或执行策略。
 
 ## 获取训练数据
 
